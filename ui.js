@@ -3,7 +3,7 @@
 const D = window.CD, C = window.CC, G = window.GS, $ = q => document.getElementById(q), KEY = 'fat-cat-mall-v2', now = () => Date.now();
 const KS = C.KS, MS = C.MS, app = $('app'), im = (n, c = '') => `<img src="img/${n}.webp" alt="" class="${c}">`, coin = '<i class="c"></i>';
 const fmt = n => n >= 1e6 ? (n / 1e4).toFixed(0) + '万' : n.toLocaleString('zh-CN');
-let s, sel = -1, look = -1, swap = 0, drag = null, tab = '', busy = '', open = 0, kick = 0, known = {};
+let s, sel = -1, look = -1, swap = 0, drag = null, tab = '', open = 0, kick = 0, known = {};
 const fx = {}; let bk = { C: 0, M: 0, L: 0, b: [] }; // bk 进货单
 try { s = JSON.parse(localStorage.getItem(KEY)) } catch (e) { }
 const old = !!s; s = s ? C.revive(s, now()) : C.fresh(now()); G.mute = !!s.mute;
@@ -27,7 +27,7 @@ function drawTop() {
   if (!$('gem')) { const b = document.createElement('button'); b.id = 'gem'; b.dataset.gem = 'p'; b.setAttribute('aria-label', '钻石充值'); $('coin').before(b) }
   put($('gem'), `${dia}${fmt(s.gem)}<i>+</i>`);
   const l = C.lv(s), a = D.REP[l - 1], b = D.REP[l], q = C.goal(s);
-  put($('lv'), `口碑 <b>${l} 级</b><div class="bar"><i style="width:${b ? (s.rep - a) / (b - a) * 100 : 100}%"></i></div>`); put($('coin'), coin + fmt(s.coin));
+  put($('lv'), `口碑 <b>${l} 级</b><div class="bar"><i style="width:${b ? (s.rep - a) / (b - a) * 100 : 100}%"></i></div>`); put($('coin'), coin + fmt(s.coin)); $('coin').className = C.tight(s) ? 'low' : '';
   put($('goal'), q ? `<span>${q.t}</span>${q.done ? `<b class="go">领 ${q.r}</b>` : `<em>${q.n > 1 ? q.p + '/' + q.n + ' · ' : ''}奖 ${q.r}</em>`}` : '<span>目标都完成了，随便开着玩吧</span>');
 }
 function drawShop() {
@@ -38,7 +38,7 @@ function drawShop() {
 const fits = C.fits;
 const knows = it => s.seen[C.id(it)] || s.cust.some(c => c && c.items && c.items.some(t => t.k === it.k && t.l === it.l)); // 没见过也没人要的货不剧透
 // 猫老板：头像和店里是同一只
-const bossHTML = f => im('c_' + s.boss.cat) + im('b_apron') + im('f_' + f, 'fc') + (s.boss.acc ? im('b_' + s.boss.acc) : '');
+const bossHTML = f => im('c_' + s.boss.cat) + im('b_apron') + im('f_' + f, 'fc') + [...(s.boss.acc || '')].map(k => im('b_' + k)).join('');
 let glad = 0; const cheer = () => { glad = now() + 1200 };
 // 时钟跟着来客走，显示时慢慢追上去，不会跳
 let clk = -1; const hm = m => Math.floor(m / 60) + ':' + String(Math.floor(m % 60)).padStart(2, '0');
@@ -77,9 +77,10 @@ function customCard(c, i, r) {
     : r.all ? `<button class="deal full" data-deal="${i}">交货 ${fmt(r.pay)}</button>` : `<div>尾款 ${coin} <strong>${fmt(r.pay)}</strong></div>`);
 }
 // 缝纫机占货架左下角，点一下选中（look = -2）；仓库占右下角，点一下打开
+let mn = 0; // 正在看第几台缝纫机，和 look = -2 一起用
 function machCell(i, g, on) {
-  const w = s.sew, busy = w.q.length, m = D.SEW[w.lv], up = m && C.can(s, m[4]), gk = g && !g.done ? g.k : '', ready = !busy && C.ready(s), lack = !busy && MS.some(k => w.in[k]) && C.sewLack(s)[0], it = w.q[0] || w;
-  return `<div class="cell mach${look === -2 ? ' sel' : on ? ' mg' : ''}${busy ? ' run' : ''}${gk === 'sew2' && up ? ' hint' : ''}" data-i="${i}">${im('i_sew')}<b>${im('i_' + it.k + it.l)}</b>${busy ? '<em><i></i></em>' : ''}${ready ? '<s class="lk go">可开工</s>' : lack ? `<s class="lk">缺${D.MAT[lack][0]}</s>` : up ? '<s class="up">↑</s>' : ''}</div>`;
+  const n = C.machAt(s, i), w = C.ms(s)[n], busy = w.q.length, m = D.SEW[s.sew.lv], up = !n && m && C.can(s, m[4]), gk = g && !g.done ? g.k : '', ready = !busy && C.ready(s, n), lack = !busy && MS.some(k => w.in[k]) && C.sewLack(s, n)[0], it = w.q[0] || w;
+  return `<div class="cell mach${look === -2 && mn === n ? ' sel' : on ? ' mg' : ''}${busy ? ' run' : ''}${gk === 'sew2' && up ? ' hint' : ''}" data-i="${i}">${im('i_sew')}<b>${im('i_' + it.k + it.l)}</b>${busy ? '<em><i></i></em>' : ''}${ready ? '<s class="lk go">可开工</s>' : lack ? `<s class="lk">缺${D.MAT[lack][0]}</s>` : up ? '<s class="up">↑</s>' : ''}</div>`;
 }
 function whCell(i, g, on) {
   const n = C.whN(s), full = n >= C.whCap(s), gk = g && !g.done ? g.k : '';
@@ -88,30 +89,30 @@ function whCell(i, g, on) {
 const kinds = k => KS.filter(x => C.open(s, x) && D.RECIPE[x][k]).map(x => D.KIND[x]).join('、');
 const where = m => s.board.some(b => b && b.k === m) ? `把${D.MAT[m][0]}拖过来` : s.mat[m] ? `${D.MAT[m][0]}在仓库里，去拿` : s.truck && s.truck.mat[m] ? `${D.MAT[m][0]}在路上了` : `${D.MAT[m][0]}没了，去进货`;
 function machInfo() {
-  const w = s.sew, o = C.need(w.k, w.l), busy = w.q.length, lack = C.sewLack(s), it = w.q[0] || w, used = MS.filter(m => o[m] || w.in[m]), any = MS.some(m => w.in[m]);
+  const w = C.ms(s)[mn], o = C.need(w.k, w.l), busy = w.q.length, lack = C.sewLack(s, mn), it = w.q[0] || w, used = MS.filter(m => o[m] || w.in[m]), any = MS.some(m => w.in[m]);
   const tip = busy ? lack.length ? '正在缝，缝完这件就停' : `正在缝，下一件「${name(w)}」的料备好了` : lack.length ? where(lack[0]) : '材料齐了，可以开工';
   return `${im(icon(it), 'mi')}<div class="mc"><b>${name(it)}</b> ${it.l} 级<small>${tip}</small><p>${used.map(m => `<em class="${w.in[m] < (o[m] || 0) ? 'up' : ''}">${im('i_m' + m)}${w.in[m]}/${o[m] || 0}</em>`).join('')}</p></div>${any ? '<button class="btn q" data-unload="1">取出</button>' : ''}${!busy && !lack.length ? '<button class="btn go" data-start="1">缝一件</button>' : '<button class="btn" data-tab="sew">换样子</button>'}`;
 }
-const load = i => {
-  const it = s.board[i], r = C.load(s, i), w = s.sew; look = -2; sel = -1;
-  if (r.err) { snd('no'); toast(r.err === 'full' ? `这一件的${name(it)}够了，${C.sewLack(s).length ? '还缺' + C.sewLack(s).map(m => D.MAT[m][0]).join('和') : w.q.length ? '等手上这件缝完' : '点「缝一件」开工'}` : '缝好的货不用再放进机器'); return }
-  snd('put'); const e = $('board').querySelector('.mach'); if (e) fly(e, `${D.MAT[it.k][0]} +${r.n}`);
+const load = (i, n = C.which(s, s.board[i] && s.board[i].k)) => {
+  const it = s.board[i], r = C.load(s, i, n), w = C.ms(s)[n]; look = -2; mn = n; sel = -1;
+  if (r.err) { snd('no'); toast(r.err === 'full' ? `这一件的${name(it)}够了，${C.sewLack(s, n).length ? '还缺' + C.sewLack(s, n).map(m => D.MAT[m][0]).join('和') : w.q.length ? '等手上这件缝完' : '点「缝一件」开工'}` : '缝好的货不用再放进机器'); return }
+  snd('put'); const e = $('board').querySelector(`[data-i="${C.mach(s) + n}"]`); if (e) fly(e, `${D.MAT[it.k][0]} +${r.n}`);
   if (r.turn) toast(`${D.MAT[it.k][0]}用来缝${D.KIND[w.k]}，换好样子了`); else if (r.lack.length) toast(`还缺${r.lack.map(m => D.MAT[m][0]).join('和')}`);
 };
 function drawBoard() {
-  const N = C.cells(s), M = C.mach(s), H = C.whc(s), src = drag ? drag.i : sel, it0 = s.board[src], lc = look >= 0 && s.cust[look], g = C.goal(s), gk = g && !g.done ? g.k : '', hint = gk === 'merge', kp = C.keep(s); let h = '';
+  const N = C.cells(s), H = C.whc(s), src = drag ? drag.i : sel, it0 = s.board[src], lc = look >= 0 && s.cust[look], g = C.goal(s), gk = g && !g.done ? g.k : '', hint = gk === 'merge', kp = C.keep(s); let h = '';
   for (let i = 0; i < N; i++) {
-    if (i === M) { h += machCell(M, g, isMat(it0)); continue }
+    if (C.machAt(s, i) >= 0) { h += machCell(i, g, isMat(it0)); continue }
     if (i === H) { h += whCell(H, g, !!(drag && drag.on)); continue }
     const it = s.board[i], c = ['cell'], mt = isMat(it);
     if (it) {
       if (mt) c.push('mat');
-      if (i === sel) c.push('sel'); else if (it0 && (C.canMerge(s, src, i) || C.canStack(s, src, i))) c.push('mg'); else if (!it0 && lc && fits(lc, it) && !lc.wear[it.k]) c.push('fit'); else if (!it0 && look === -2 && mt && C.sewLack(s).includes(it.k)) c.push('fit');
+      if (i === sel) c.push('sel'); else if (it0 && (C.canMerge(s, src, i) || C.canStack(s, src, i))) c.push('mg'); else if (!it0 && lc && fits(lc, it) && !lc.wear[it.k]) c.push('fit'); else if (!it0 && look === -2 && mt && C.sewLack(s, mn).includes(it.k)) c.push('fit');
       if (drag && drag.on && drag.i === i) c.push('lift'); if (fx['b' + i] > now()) c.push(fx['k' + i]); if (hint && it.l === 1 || gk === 'sew' && it.k === 'C' && !s.sew.q.length && !C.ready(s)) c.push('hint');
     }
-    h += `<div class="${c.join(' ')}" data-i="${i}">${it ? im(icon(it)) + `<u>${mt ? '×' + it.n : it.l}</u>${kp.has(i) ? '<s>定</s>' : it.b ? '<s class="b">牌</s>' : ''}` : ''}</div>`;
+    h += `<div class="${c.join(' ')}" data-i="${i}">${it ? im(icon(it)) + `<u${mt ? '' : ' class="lv"'}>${mt ? '×' + it.n : it.l}</u>${kp.has(i) ? '<s>定</s>' : it.b ? '<s class="b">牌</s>' : ''}` : ''}</div>`;
   }
-  put($('board'), h); const q = s.sew.q, b = q.length && $('board').querySelector('.mach em i'); if (b) b.style.width = Math.max(0, Math.min(100, 100 - (s.sew.end - now()) / C.sewTime(s, q[0].l) * 100)) + '%';
+  put($('board'), h); C.ms(s).forEach((w, n) => { const b = w.q.length && $('board').querySelector(`[data-i="${C.mach(s) + n}"] em i`); if (b) b.style.width = Math.max(0, Math.min(100, 100 - (w.end - now()) / C.sewTime(s, w.q[0].l) * 100)) + '%' });
 }
 // 车在路上：动画只在发车时建一次，按剩下的时间接着跑
 let trip = {}; function drive() {
@@ -133,7 +134,7 @@ function drawInfo() {
   else if (look === -2) h = machInfo();
   else if (s.truck) h = drive();
   else if (s.inbox.length) h = `<div>门口还堆着 ${s.inbox.length} 件货<small>货架腾出空格就会搬进来</small></div>`;
-  else if (s.sew.q.length) h = `<div>缝纫机正在缝「${name(s.sew.q[0])}」<small>缝完这件就停，可以先把下一件的材料放进去</small></div>`;
+  else if (C.ms(s).some(w => w.q.length)) h = `<div>缝纫机正在缝${C.ms(s).filter(w => w.q.length).map(w => `「${name(w.q[0])}」`).join('和')}<small>缝完这件就停，可以先把下一件的材料放进去</small></div>`;
   else if (!s.prog.sew) h = '<div>把布料拖到左下角的缝纫机上，再点「缝一件」<small>点一下顾客，听听想要什么</small></div>';
   else if (s.staff.mei.nap) h = '<div>煤球躲在纸箱里睡着了<small>不叫醒的话，要睡好一会儿</small></div><button class="btn" data-wake="1">叫醒煤球</button>';
   else h = '<div>两件一样的拖到一起，就能改成更好的款式<small>点一下顾客，听听想要什么</small></div>';
@@ -190,21 +191,22 @@ function shopCard(i) {
 const matRow = () => `<div class="mats">${MS.map(k => `<button data-fetchm="${k}" ${s.mat[k] ? '' : 'disabled'}>${im('i_m' + k)}<span>${D.MAT[k][0]}<br><b>${s.mat[k]}</b></span></button>`).join('')}</div>`;
 // 缝纫机的大窗口：每类一张卡，左右翻级别；view 是正翻到几级，点「缝这个」才算数
 let view = {};
-const vlv = k => view[k] || (k === s.sew.k ? s.sew.l : C.patLv(s, k));
+const vlv = k => view[k] || (k === C.ms(s)[mn].k ? C.ms(s)[mn].l : C.patLv(s, k, mn));
 function sewCard(k) {
   if (!C.open(s, k)) return `<div class="sup pc no"><h3>${D.KIND[k]}</h3><p>口碑到 ${D.KLV[k]} 级，<br>客人才会要。</p></div>`;
-  const w = s.sew, top = D.SEW[w.lv - 1][3], l = vlv(k), lock = l > top, it = { k, l }, o = C.need(k, l), on = w.k === k && w.l === l, td = C.todo(s).find(x => x.t.k === k);
+  const w = C.ms(s)[mn], lv = s.sew.lv, top = D.SEW[lv - 1][3], l = vlv(k), lock = l > top, it = { k, l }, o = C.need(k, l), on = w.k === k && w.l === l, td = C.todo(s).find(x => x.t.k === k);
   return `<div class="sup pc${on ? ' on' : ''}">${td ? `<s>定制要 ${td.t.l} 级</s>` : ''}<div class="pv"><button data-lv="${k}-" ${l > 1 ? '' : 'disabled'} aria-label="低一级">‹</button>${lock && !knows(it) ? '<i>?</i>' : im(icon(it), lock ? 'gray' : '')}<button data-lv="${k}+" ${l <= top && l < D.LMAX ? '' : 'disabled'} aria-label="高一级">›</button></div>
   <h3>${lock && !knows(it) ? '新款' + D.KIND[k] : name(it)}</h3><p>${l} 级 · 值 ${fmt(C.val(it))}${lock ? '' : ` · ${Math.round(C.sewTime(s, l) / 100) / 10} 秒`}</p>
   <p class="nd">${MS.filter(x => o[x]).map(x => `<em class="${C.matN(s, x) < o[x] ? 'up' : ''}">${im('i_m' + x)}${o[x]}</em>`).join('')}</p>
-  ${lock ? `<button class="btn q" disabled>要换${D.SEW[w.lv] ? D.SEW[w.lv][0] : '机器'}</button>` : on && C.ready(s) ? `<button class="btn go" data-start="1" ${w.q.length ? 'disabled' : ''}>${w.q.length ? '等手上这件' : '缝一件'}</button>` : `<button class="btn${on ? ' q' : ''}" data-pat="${k}${l}">${on ? '放材料' : '选这个'}</button>`}</div>`;
+  ${lock ? `<button class="btn q" disabled>要换${D.SEW[lv] ? D.SEW[lv][0] : '机器'}</button>` : on && C.ready(s, mn) ? `<button class="btn go" data-start="1" ${w.q.length ? 'disabled' : ''}>${w.q.length ? '等手上这件' : '缝一件'}</button>` : `<button class="btn${on ? ' q' : ''}" data-pat="${k}${l}">${on ? '放材料' : '选这个'}</button>`}</div>`;
 }
 function sewSheet() {
-  const w = s.sew, m = D.SEW[w.lv - 1], n = D.SEW[w.lv], any = MS.some(k => w.in[k]);
-  return `<p class="hint2">选好样子，把材料拖到缝纫机上，再点「缝一件」</p><div class="pcs">${KS.map(sewCard).join('')}</div>
-  <div class="sup"><div class="h">${im('i_sew')}<div><h3>${m[0]}</h3>${m[1]} 秒一件 · 直接缝到 ${m[3]} 级<p class="say">${m[5]}</p></div></div>
+  const w = C.ms(s)[mn], lv = s.sew.lv, m = D.SEW[lv - 1], n = D.SEW[lv], any = MS.some(k => w.in[k]), two = !!s.sew2;
+  return `${two ? `<div class="seg">${['左边这台', '右边这台'].map((t, i) => `<button data-mn="${i}" class="${mn === i ? 'on' : ''}">${t}${C.ms(s)[i].q.length ? '（在缝）' : ''}</button>`).join('')}</div>` : ''}<p class="hint2">选好样子，把材料拖到缝纫机上，再点「缝一件」</p><div class="pcs">${KS.map(sewCard).join('')}</div>
+  <div class="sup"><div class="h">${im('i_sew')}<div><h3>${m[0]}${two ? ' ×2' : ''}</h3>${m[1]} 秒一件 · 直接缝到 ${m[3]} 级<p class="say">${m[5]}</p></div></div>
   ${any ? `<div class="row"><span class="sp">机器里：${MS.filter(k => w.in[k]).map(k => `${D.MAT[k][0]} ${w.in[k]}`).join('、')}</span><button class="btn q" data-unload="1">取出材料</button></div>` : ''}
-  ${n ? `<div class="own"><span>换成<b>${n[0]}</b><br>${n[1]} 秒一件，直接缝到 ${n[3]} 级</span><button class="btn r" data-sewup="1" ${C.can(s, n[4]) ? '' : 'disabled'}>${coin} ${fmt(n[4])}</button></div>` : ''}</div>`;
+  ${two ? '' : `<div class="own"><span><b>再买一台</b><br>两台一起缝，占货架一格</span><button class="btn r" data-sewbuy="1" ${C.can(s, D.SEW2) ? '' : 'disabled'}>${coin} ${fmt(D.SEW2)}</button></div>`}
+  ${n ? `<div class="own"><span>${two ? '两台都' : ''}换成<b>${n[0]}</b><br>${n[1]} 秒一件，直接缝到 ${n[3]} 级</span><button class="btn r" data-sewup="1" ${C.can(s, n[4]) ? '' : 'disabled'}>${coin} ${fmt(n[4])}</button></div>` : ''}</div>`;
 }
 function whSheet() {
   const w = D.WH[s.wh.lv - 1], n = D.WH[s.wh.lv], N = C.whN(s), ks = Object.keys(s.wh.m).sort((a, b) => KS.indexOf(a[0]) - KS.indexOf(b[0]) || a[1] - b[1] || a.length - b.length);
@@ -243,21 +245,21 @@ const SHEET = {
   gem: () => ['钻石小铺', `<div class="gm"><span>${dia}<b>${fmt(s.gem)}</b></span><span>${coin}<b>${fmt(s.coin)}</b></span></div><div class="seg">${[['p', '充值'], ['x', '换猫币']].map(([k, n]) => `<button data-gem="${k}" class="${gp === k ? 'on' : ''}">${n}</button>`).join('')}</div>` + (gp === 'p'
     ? `<div class="pays">${D.PAY.map((p, i) => `<button data-order="${i}">${p[3] ? `<u>${p[3]}</u>` : ''}<span class="pile">${dia.repeat([1, 2, 3, 5][i])}</span><b>${fmt(p[2])} 钻石</b><small>${p[0]}</small><em>¥${p[1]}</em></button>`).join('')}</div>${s.saved ? `<p class="say">老佛爷已经帮你付了 ¥${fmt(s.saved)}</p>` : ''}`
     : D.EX.map(([g, c], i) => `<div class="sup"><div class="row z"><span class="sp exr">${coin}<b>${fmt(c)}</b> 猫币</span><button class="btn${s.gem >= g ? '' : ' q'}" data-ex="${i}">${dia} ${fmt(g)}</button></div></div>`).join(''))],
-  bill: () => { const c = C.costs(s); return [`第 ${s.day} 天账本`, `${debtCard()}<div class="sup"><h3>到现在为止</h3>${inLines(s.led) || '还没开张呢'}</div><div class="sup"><h3>今晚打烊要交</h3>${costLines(c)}<div class="ln all"><span>一共</span><b>${fmt(c.sum)}</b></div></div><div class="sup">今天来过 ${s.tin}/${s.quo} 位客人。平均每天 ${C.quota(s)} 位，有多有少，门头越好，来的客人越多。</div>${homeCard()}`] },
+  bill: () => { const c = C.costs(s); return [`第 ${s.day} 天账本`, `${debtCard()}<div class="sup"><h3>到现在为止</h3>${inLines(s.led) || '还没开张呢'}</div><div class="sup"><h3>今晚打烊要交</h3>${costLines(c)}<div class="ln all"><span>一共</span><b>${fmt(c.sum)}</b></div>${s.debt ? line('加上欠的', -s.debt) : ''}${C.tight(s) ? `<div class="ln lack"><span>现在的钱还差</span><b>${fmt(C.due(s) - s.coin)}</b></div>` : ''}</div><div class="sup">今天来过 ${s.tin}/${s.quo} 位客人。平均每天 ${C.quota(s)} 位，有多有少，门头越好，来的客人越多。</div>${homeCard()}`] },
   sup: () => ['进货', debtCard() + goCard() + `<div class="seg">${[['f', '材料工厂'], ['b', '品牌店'], ['c', '换车']].map(([k, n]) => `<button data-part="${k}" class="${part === k ? 'on' : ''}">${n}</button>`).join('')}</div>` + (part === 'f' ? MS.map(supCard).join('') : part === 'b' ? Object.keys(D.SHOPS).map(shopCard).join('') : cartCard())],
   sew: () => ['缝纫', sewSheet()],
   wh: () => ['仓库', whSheet()],
   staff: () => ['店员', debtCard() + ['nai', 'mei'].map(k => { const d = D.STAFF[k], p = s.staff[k], c = p.lv ? d.up : d.cost; return `<div class="sup"><div class="h">${im('p_' + d.pic, 'm')}<div><h3>${d.name} · ${d.job}${p.lv > 1 ? '（熟手）' : ''}</h3>日薪 ${coin} ${D.DAY.wage[k][p.lv || 1]}<p class="say">${d.desc}</p></div></div><div class="row"><span class="sp">${p.lv === 1 ? `培训：${d.up2}，日薪涨到 ${D.DAY.wage[k][2]}` : p.lv > 1 ? '已经是熟手了' : ''}</span>${p.lv ? `<button class="btn q" data-on="${k}">${p.on ? '先歇着' : '去干活'}</button>` : ''}${p.lv < 2 ? `<button class="btn r" data-hire="${k}" ${C.can(s, c) ? '' : 'disabled'}>${p.lv ? '培训' : '雇'} ${coin} ${fmt(c)}</button>` : ''}</div></div>` }).join('')],
   decor: () => ['店铺', debtCard() + areaCard() + signCard() + homeCard() + D.DECOR.map(([n, c, e], i) => `<div class="sup"><div class="row z"><span class="sp"><h3>${i <= s.decor ? n : '装完上一步再说'}</h3>${i <= s.decor ? e : ''}</span>${i < s.decor ? '<b class="dn">装好了</b>' : i === s.decor ? `<button class="btn r" data-deco="1" ${C.can(s, c) ? '' : 'disabled'}>${coin} ${fmt(c)}</button>` : ''}</div></div>`).join('')],
   dex: () => ['图鉴', KS.map(k => `<h3 class="dh">${D.KIND[k]}</h3><div class="dex">${[1, 2, 3, 4, 5, 6, 7, 8].map(l => s.seen[k + l] ? `<div>${im('i_' + k + l)}${logo({ k, l })}<b>${name({ k, l })}</b><br>${C.tags({ k, l }).map(x => D.TAGS[x]).join(' ')}</div>` : '<div class="un">?</div>').join('')}</div>`).join('')],
-  menu: () => ['菜单', `<div class="sup"><h3>我的猫老板</h3><div class="furs">${D.CATS.map(c => `<button data-fur="${c}" class="${s.boss.cat === c ? 'me' : ''}" aria-label="换毛色">${im('c_' + c)}${im('f_n')}</button>`).join('')}</div><div class="row">${[['g', '眼镜'], ['f', '小花'], ['t', '领结'], ['', '不戴']].map(([k, n]) => `<button class="btn ${s.boss.acc === k ? '' : 'q'}" data-acc="${k}">${n}</button>`).join('')}</div></div><div class="sup"><div class="row z"><span class="sp">声音</span><button class="btn q" data-mute="1">${s.mute ? '打开' : '关掉'}</button></div></div><div class="sup"><div class="row z"><span class="sp">从头再来（进度会清掉）</span><button class="btn r" data-reset="1">${busy === 'reset' ? '真的清掉' : '重新开始'}</button></div></div>`]
+  menu: () => ['菜单', `<div class="sup"><h3>我的猫老板</h3><div class="furs">${D.CATS.map(c => `<button data-fur="${c}" class="${s.boss.cat === c ? 'me' : ''}" aria-label="换毛色">${im('c_' + c)}${im('f_n')}</button>`).join('')}</div><div class="row">${[['g', '眼镜'], ['f', '小花'], ['t', '领结'], ['', '都不戴']].map(([k, n]) => `<button class="btn ${(k ? (s.boss.acc || '').includes(k) : !s.boss.acc) ? '' : 'q'}" data-acc="${k}">${n}</button>`).join('')}</div></div><div class="sup"><div class="row z"><span class="sp">声音</span><button class="btn q" data-mute="1">${s.mute ? '打开' : '关掉'}</button></div></div>`]
 };
 function drawSheet() {
   const el = $('sheet'), [t, h] = SHEET[tab]();
   if (el._tab !== tab) { el._tab = tab; el.innerHTML = '<div class="pan"><h2><span></span><button data-x="1">关闭</button></h2><div class="bd"></div></div>' }
   el.hidden = false; put(el.querySelector('h2 span'), t); put(el.querySelector('.bd'), h);
 }
-const shut = () => { tab = ''; busy = ''; $('sheet')._tab = ''; $('sheet').hidden = true };
+const shut = () => { tab = ''; $('sheet')._tab = ''; $('sheet').hidden = true };
 
 // 合成、穿衣、成交
 const flash = (i, k) => { fx['b' + i] = now() + 420; fx['k' + i] = k };
@@ -296,7 +298,7 @@ function dress(ci, p) {
 const under = (x, y) => { const e = document.elementFromPoint(x, y); if (!e) return { cell: -1, cat: -1 }; const c = e.closest('.cell'), t = e.closest('.slot'), o = e.closest('.ord'); return { cell: c ? +c.dataset.i : -1, cat: t ? slots.indexOf(t) : o ? ords.indexOf(o) : -1 } };
 $('board').addEventListener('pointerdown', e => {
   const c = e.target.closest('.cell'); if (!c || drag) return; const i = +c.dataset.i; const it = s.board[i]; e.preventDefault(); if (!open) return;
-  if (i === C.mach(s)) { if (isMat(s.board[sel])) { load(sel); save(); return draw() } drag = { i, fix: 'sew', pid: e.pointerId }; return }
+  const mi = C.machAt(s, i); if (mi >= 0) { if (isMat(s.board[sel])) { load(sel, mi); save(); return draw() } drag = { i, fix: 'sew', n: mi, pid: e.pointerId }; return }
   if (i === C.whc(s)) { drag = { i, fix: 'wh', pid: e.pointerId }; return }
   if (!it) { if (sel >= 0) C.move(s, sel, i); sel = look = -1; return draw() }
   drag = { i, it, x: e.clientX, y: e.clientY, on: 0, pid: e.pointerId };
@@ -308,11 +310,11 @@ addEventListener('pointermove', e => {
 });
 const store = i => { if (C.store(s, i)) { snd('put'); fly($('board').querySelector('.whc'), '入库') } else { snd('no'); toast('仓库满了，去扩建一下吧') } };
 let tabT = 0; const drop = e => {
-  if (!drag || e.pointerId !== drag.pid) return; const d = drag; drag = null; if (d.fix) { if (e.type === 'pointerup' && under(e.clientX, e.clientY).cell === d.i) { tab = d.fix; tabT = now(); view = {}; sel = -1; look = tab === 'sew' ? -2 : -1; snd('tap') } return draw() }
+  if (!drag || e.pointerId !== drag.pid) return; const d = drag; drag = null; if (d.fix) { if (e.type === 'pointerup' && under(e.clientX, e.clientY).cell === d.i) { tab = d.fix; tabT = now(); view = {}; sel = -1; if (tab === 'sew') { look = -2; mn = d.n } else look = -1; snd('tap') } return draw() }
   slots.forEach(el => el.classList.remove('over')); if (d.g) d.g.remove();
   if (s.board[d.i] !== d.it || e.type === 'pointercancel') return draw();
   if (!d.on) { if (sel >= 0 && C.canMerge(s, sel, d.i)) { const r = C.move(s, sel, d.i); sel = -1; merged(r, d.i) } else if (sel >= 0 && C.canStack(s, sel, d.i)) { C.move(s, sel, d.i); sel = -1; snd('put') } else { sel = sel === d.i ? -1 : d.i; look = -1; snd('tap') } save(); return draw() }
-  const u = under(e.clientX, e.clientY); if (u.cat >= 0) return dress(u.cat, d.i); if (u.cell === C.whc(s)) { store(d.i); save(); return draw() } if (u.cell === C.mach(s)) { load(d.i); save(); return draw() }
+  const u = under(e.clientX, e.clientY); if (u.cat >= 0) return dress(u.cat, d.i); if (u.cell === C.whc(s)) { store(d.i); save(); return draw() } const mi = C.machAt(s, u.cell); if (mi >= 0) { load(d.i, mi); save(); return draw() }
   if (u.cell >= 0) { const r = C.move(s, d.i, u.cell); if (r && r.merge) merged(r, u.cell); else if (r) snd('put') } save(); draw();
 };
 addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
@@ -331,9 +333,11 @@ const ACT = {
   go: () => { basket(); const er = C.buy(s, bk, now()); if (er) { snd('no'); toast({ poor: '钱不够', busy: '车还在路上', empty: '厂里没那么多货', full: '仓库放不下这么多材料', cap: '车装不下', gone: '有一件刚被买走了' }[er] || '先挑点东西') } else { bk = { C: 0, M: 0, L: 0, b: [] }; snd('out'); shut(); toast(`${C.cart(s).name}出发，${C.cart(s).secs} 秒后到`) } },
   want: v => { const t = s.cust[+v].items[0]; bk = { C: 0, M: 0, L: 0, b: [] }; for (const i in s.shop) { const j = s.shop[i].findIndex(g => g.n && C.eq({ ...g, b: 1 }, t)); if (j >= 0) { bk.b.push([i, j]); break } } if (!bk.b.length) toast('刚好卖完了，等品牌店补货吧'); else if (!s.truck) toast('已经帮你放上车了，点「出发」'); tab = 'sup'; part = 'b' },
   lv: v => { const k = v[0]; view[k] = vlv(k) + (v[1] === '+' ? 1 : -1); snd('tap') },
-  pat: v => { const k = v[0], l = +v[1] || C.patLv(s, k); C.pat(s, k, l); look = -2; sel = -1; snd('put'); shut() },
+  mn: v => { mn = +v; view = {}; snd('tap') },
+  pat: v => { if (!v[1]) mn = C.which(s); const k = v[0], l = +v[1] || C.patLv(s, k, mn); C.pat(s, k, l, mn); look = -2; sel = -1; snd('put'); shut() },
+  sewbuy: () => { const e = C.sewBuy(s); if (e) { snd('no'); toast(e === 'full' ? '货架满了，先腾一格出来' : '钱不够') } else { snd('win'); shut(); mn = 1; look = -2; sel = -1; flash(C.mach(s) + 1, 'new'); toast('第二台缝纫机搬进来了，就在第一台右边') } },
   sewup: () => { if (C.sewUp(s)) { snd('win'); toast(`换上${D.SEW[s.sew.lv - 1][0]}了！`) } },
-  load: () => load(sel), start: () => { if (C.start(s, now())) { snd('put'); look = -2; sel = -1; shut() } else snd('no') }, unload: () => { C.unload(s, 1); snd('put'); toast('材料拿回货架了') },
+  load: () => load(sel), start: () => { if (C.start(s, now(), mn)) { snd('put'); look = -2; sel = -1; shut() } else snd('no') }, unload: () => { C.unload(s, 1, mn); snd('put'); toast('材料拿回货架了') },
   fetchm: k => { const i = C.fetchMat(s, k); if (i < 0) { snd('no'); toast(s.mat[k] ? '货架满了' : `仓库里没有${D.MAT[k][0]}了`) } else { flash(i, 'new'); snd('put') } },
   fetch: x => { const i = C.fetch(s, x); if (i < 0) { snd('no'); toast('货架满了') } else { flash(i, 'new'); snd('put') } },
   tidy: () => { const n = C.tidy(s); toast(n ? `收起了 ${n} 件` : C.whN(s) >= C.whCap(s) ? '仓库满了' : '货架上的都用得着'); if (n) snd('put') },
@@ -348,9 +352,8 @@ const ACT = {
   sign: () => { if (C.signUp(s)) { snd('up'); shut(); cheer(); toast(`${C.sign(s)[0]}挂好了，${C.sign(s)[6] ? '能多接待一位，' : ''}明天会来更多客人！`) } },
   home: () => { if (C.buyHome(s)) { snd('win'); shut(); cheer(); toast('店铺买下来了！从今晚起不用交房租') } },
   repay: () => { const n = C.repay(s); if (n) { fly($('coin'), '−' + n); snd('coin') } },
-  fur: k => { s.boss.cat = k; snd('tap') }, acc: k => { s.boss.acc = k; snd('tap') },
+  fur: k => { s.boss.cat = k; snd('tap') }, acc: k => { const a = s.boss.acc || ''; s.boss.acc = !k ? '' : a.includes(k) ? a.replace(k, '') : a + k; snd('tap') },
   mute: () => { s.mute = s.mute ? 0 : 1; G.mute = !!s.mute },
-  reset: () => { if (busy !== 'reset') busy = 'reset'; else { s = C.fresh(now()); shut(); sel = look = clk = -1; bk = { C: 0, M: 0, L: 0, b: [] } } },
   dump: () => { const v = C.dump(s, sel); if (v) { fly($('info'), '+' + v); snd('coin'); sel = -1 } },
   wake: () => { C.wake(s, now()); snd('done'); toast('煤球：我没睡！我在数箱子！') },
   deal: i => deal(+i),
