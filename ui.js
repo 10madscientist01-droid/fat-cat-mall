@@ -6,7 +6,7 @@ const fmt = n => n >= 1e6 ? (n / 1e4).toFixed(0) + '万' : n.toLocaleString('zh-
 let s, sel = -1, look = -1, swap = 0, drag = null, tab = '', open = 0, kick = 0, known = {};
 const fx = {}; let bk = { C: 0, M: 0, L: 0, b: [] }; // bk 进货单
 try { s = JSON.parse(localStorage.getItem(KEY)) } catch (e) { }
-const old = !!s; s = s ? C.revive(s, now()) : C.fresh(now()); G.mute = !!s.mute;
+const old = !!s; s = s ? C.revive(s, now()) : C.fresh(now());
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)) } catch (e) { } };
 const snd = (k, ...a) => { try { G[k] && G[k](...a) } catch (e) { } };
 const put = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h } };
@@ -265,7 +265,7 @@ const SHEET = {
   staff: () => ['店员', debtCard() + D.STF.map(k => { const d = D.STAFF[k], p = s.staff[k], c = p.lv ? d.up : d.cost; return `<div class="sup"><div class="h">${face(d)}<div><h3>${d.name} · ${d.job}${p.lv > 1 ? '（熟手）' : ''}</h3>日薪 ${coin} ${D.DAY.wage[k][p.lv || 1]}<p class="say">${d.desc}</p></div></div><div class="row"><span class="sp" ${p.lv === 1 ? 'style="flex-basis:100%"' : ''}>${p.lv === 1 ? `培训：${d.up2}，日薪涨到 ${D.DAY.wage[k][2]}` : p.lv > 1 ? '已经是熟手了' : ''}</span>${p.lv ? `<button class="btn q" data-on="${k}">${p.on ? '先歇着' : '去干活'}</button>` : ''}${p.lv < 2 ? `<button class="btn r" data-hire="${k}" ${C.can(s, c) ? '' : 'disabled'}>${p.lv ? '培训' : '雇'} ${coin} ${fmt(c)}</button>` : ''}</div>${k === 'cai' && p.lv ? caiList() : ''}</div>` }).join('')],
   decor: () => ['店铺', debtCard() + areaCard() + signCard() + homeCard() + D.DECOR.map(([n, c, e], i) => `<div class="sup"><div class="row z"><span class="sp"><h3>${i <= s.decor ? n : '装完上一步再说'}</h3>${i <= s.decor ? e : ''}</span>${i < s.decor ? '<b class="dn">装好了</b>' : i === s.decor ? `<button class="btn r" data-deco="1" ${C.can(s, c) ? '' : 'disabled'}>${coin} ${fmt(c)}</button>` : ''}</div></div>`).join('')],
   dex: () => ['图鉴', KS.map(k => `<h3 class="dh">${D.KIND[k]}</h3><div class="dex">${[1, 2, 3, 4, 5, 6, 7, 8].map(l => s.seen[k + l] ? `<div>${im('i_' + k + l)}${logo({ k, l })}<b>${name({ k, l })}</b><br>${C.tags({ k, l }).map(x => D.TAGS[x]).join(' ')}</div>` : '<div class="un">?</div>').join('')}</div>`).join('')],
-  menu: () => ['菜单', `<div class="sup"><h3>我的猫老板</h3><div class="furs">${D.CATS.map(c => `<button data-fur="${c}" class="${s.boss.cat === c ? 'me' : ''}" aria-label="换毛色">${im('c_' + c)}${im('f_n')}</button>`).join('')}</div><div class="row">${[['g', '眼镜'], ['f', '小花'], ['t', '领结'], ['', '都不戴']].map(([k, n]) => `<button class="btn ${(k ? (s.boss.acc || '').includes(k) : !s.boss.acc) ? '' : 'q'}" data-acc="${k}">${n}</button>`).join('')}</div></div><div class="sup"><div class="row z"><span class="sp">背景音乐</span><button class="btn q" data-bgm="1">${s.bgm === 0 ? '打开' : '关掉'}</button></div><div class="row"><span class="sp">全部声音</span><button class="btn q" data-mute="1">${s.mute ? '打开' : '关掉'}</button></div></div><div class="sup"><div class="row z"><span class="sp"><h3>存档备份</h3>换手机、删图标以前，先存一份</span><button class="btn" data-backup="1">备份 / 恢复</button></div></div>`]
+  menu: () => ['菜单', `<div class="sup"><h3>我的猫老板</h3><div class="furs">${D.CATS.map(c => `<button data-fur="${c}" class="${s.boss.cat === c ? 'me' : ''}" aria-label="换毛色">${im('c_' + c)}${im('f_n')}</button>`).join('')}</div><div class="row">${[['g', '眼镜'], ['f', '小花'], ['t', '领结'], ['', '都不戴']].map(([k, n]) => `<button class="btn ${(k ? (s.boss.acc || '').includes(k) : !s.boss.acc) ? '' : 'q'}" data-acc="${k}">${n}</button>`).join('')}</div></div><div class="sup"><h3>声音</h3>${[['vm', '背景音乐'], ['vs', '音效']].map(([k, n]) => `<div class="vol"><span>${n}</span><input type="range" min="0" max="100" step="5" data-vol="${k}" value="${s[k]}" style="--v:${s[k]}%" aria-label="${n}音量"><b>${s[k] || '关'}</b></div>`).join('')}${G.canLoud ? `<div class="row"><span class="sp">手机调成静音时也出声</span><button class="sw" role="switch" aria-checked="${s.loud ? 'true' : 'false'}" aria-label="手机调成静音时也出声" data-loud="1"></button></div>` : ''}</div><div class="sup"><div class="row z"><span class="sp"><h3>存档备份</h3>换手机、删图标以前，先存一份</span><button class="btn" data-backup="1">备份 / 恢复</button></div></div>`]
 };
 let press = 0; $('sheet').addEventListener('pointerdown', () => { press = 1 }); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => setTimeout(() => { press = 0 }, 60));
 function drawSheet() {
@@ -360,16 +360,20 @@ function backup() {
     v.stopPropagation(); const b = v.target.closest('button'), k = b && b.dataset.b; if (!k) return; if (k === 'x') return e.remove();
     if (k === 'c') { t.value = own; got = null; let ok = 1; try { await navigator.clipboard.writeText(own) } catch (x) { t.focus(); t.select(); try { ok = document.execCommand('copy') } catch (y) { ok = 0 } } m.textContent = ok ? '复制好了，去备忘录粘贴吧' : '没复制成，长按框里的字，全选再拷贝'; return snd(ok ? 'done' : 'no') }
     if (!got) { got = unpack(t.value); if (!got) { snd('no'); m.textContent = '这段字不完整，回备忘录整段再复制一次'; return } m.textContent = `这份存档：第 ${got.day} 天，${fmt(got.coin)} 猫币。会盖掉现在的进度（第 ${s.day} 天，${fmt(s.coin)} 猫币）。确定的话，再点一次「恢复」`; return snd('tap') }
-    s = got; sel = look = -1; swap = 0; drag = null; night = 0; clk = -1; news.length = 0; known = {}; bk = { C: 0, M: 0, L: 0, b: [] }; slots.forEach(x => { x._id = 0; x._h = '' }); G.mute = !!s.mute; tune(); save(); e.remove(); shut(); draw(); snd('win'); toast('存档恢复好了'); if (s.shut) settle();
+    s = got; sel = look = -1; swap = 0; drag = null; night = 0; clk = -1; news.length = 0; known = {}; bk = { C: 0, M: 0, L: 0, b: [] }; slots.forEach(x => { x._id = 0; x._h = '' }); tune(); save(); e.remove(); shut(); draw(); snd('win'); toast('存档恢复好了'); if (s.shut) settle();
   });
 }
-const tune = () => { G.bgm && G.bgm(open && !s.mute && s.bgm !== 0 && !document.hidden) };
+const tune = () => { if (!G.music) return; G.volume(s.vs); G.music(s.vm); G.loud(s.loud); G.bgm(open && s.vm > 0 && !document.hidden) };
+tune();
+// 拖音量：边拖边变，松手存档；调音效时响一下合成的声音
+$('sheet').addEventListener('input', e => { const k = e.target.dataset.vol; if (!k) return; s[k] = +e.target.value; e.target.style.setProperty('--v', s[k] + '%'); e.target.nextElementSibling.textContent = s[k] || '关'; tune() });
+$('sheet').addEventListener('change', e => { const k = e.target.dataset.vol; if (!k) return; if (k === 'vs') snd('merge', 3); save() });
 
 const ACT = {
   crew: k => { if (k === 'mei' && s.staff.mei.nap) ACT.wake(); else { tab = 'staff'; snd('tap') } },
   hot: () => { toast(`今天流行「${D.TAGS[s.hot]}」：带这个的成衣，每件多卖三成`); snd('tap') },
   ls: v => { const p = s.staff.cai.ls, k = v[0]; p[k] = Math.max(0, Math.min(C.caiMax(s), Math.min(C.caiMax(s), p[k] || 0) + (v[1] === '+' ? 1 : -1))); snd('tap') },
-  bgm: () => { s.bgm = s.bgm === 0 ? 1 : 0; if (s.bgm && s.mute) { s.mute = 0; G.mute = false } tune() }, backup: () => { shut(); backup() },
+  loud: () => { s.loud = s.loud ? 0 : 1; tune(); G.wake(); snd('merge', 3) }, backup: () => { shut(); backup() },
   tab: v => { tab = v; view = {}; snd('tap') }, x: shut, part: v => { part = v; const b = $('sheet').querySelector('.bd'); if (b) b.scrollTop = 0; snd('tap') },
   q: v => { const k = v[0]; bk[k] += v[1] === '+' ? D.BOX : -D.BOX; bk[k] = Math.max(0, Math.min(Math.ceil(bk[k] / D.BOX) * D.BOX, C.maxMat(s, k))); if (C.boxes(bk) > C.cap(s)) { bk[k] = Math.max(0, bk[k] - D.BOX); toast('车装满了') } else if (v[1] === '+' && bk[k] === C.maxMat(s, k)) toast('仓库放不下更多材料了'); snd('tap') },
   help: () => { bk = C.suggest(s, 0); if (!C.boxes(bk)) toast('钱不够，或者材料都满了'); snd('tap') }, clear: () => { bk = { C: 0, M: 0, L: 0, b: [] }; snd('tap') },
@@ -397,7 +401,6 @@ const ACT = {
   home: () => { if (C.buyHome(s)) { snd('win'); shut(); cheer(); toast('店铺买下来了！从今晚起不用交房租') } },
   repay: () => { const n = C.repay(s); if (n) { fly($('coin'), '−' + n); snd('coin') } },
   fur: k => { s.boss.cat = k; snd('tap') }, acc: k => { const a = s.boss.acc || ''; s.boss.acc = !k ? '' : a.includes(k) ? a.replace(k, '') : a + k; snd('tap') },
-  mute: () => { s.mute = s.mute ? 0 : 1; G.mute = !!s.mute; tune() },
   dump: () => { const v = C.dump(s, sel); if (v) { fly($('info'), '+' + v); snd('coin'); sel = -1 } },
   wake: () => { C.wake(s, now()); snd('done'); toast('煤球：我没睡！我在数箱子！') },
   deal: i => deal(+i),
@@ -436,7 +439,7 @@ $('goal').onclick = () => {
   fly($('goal'), '+' + C.claim(s)); snd('coin'); save(); draw();
   if (!C.goal(s)) setTimeout(() => { snd('win'); modal(`<h2>你已经是大老板了</h2><div class="bigcat">${bossHTML('happy')}</div><p>三家五级工厂，一间漂亮的店。试玩版的目标到这里就结束了，之后可以继续随便玩。</p><button class="btn">继续营业</button>`) }, 500);
 };
-for (const t of ['pointerdown', 'pointerup', 'click']) addEventListener(t, () => G.wake(), true);
+for (const t of ['pointerdown', 'pointerup', 'touchend', 'click']) addEventListener(t, () => G.wake(), { capture: true, passive: true }); // iPhone 要抬手（touchend）那一下才准出声
 document.addEventListener('contextmenu', e => { if (e.target.tagName !== 'TEXTAREA') e.preventDefault() });
 let touched = 0; addEventListener('pointerdown', () => { touched = now() }, true);
 
@@ -459,7 +462,7 @@ function loop() {
 }
 if (old && (s.day > 1 || s.tin || s.made)) { $('start').textContent = '继续营业' }
 $('start').onclick = () => { G.wake(); $('title').remove(); open = 1; tune(); try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => { }) } catch (e) { } const t = now(); if (!old) { s.last = s.pt = t; s.next = [t + 400, t + 3500, 0, 0, 0] } loop(); if (s.shut) settle() };
-document.addEventListener('visibilitychange', () => { if (document.hidden) save(); tune() }); addEventListener('pagehide', save);
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); G.rest && G.rest(document.hidden); tune() }); addEventListener('pagehide', save);
 setInterval(loop, 250); draw();
 for (const n of ['f_n', 'f_blink', 'f_happy', 'f_bad', 'f_wow', 's_new']) new Image().src = `img/${n}.webp`;
 window.FC = { get s() { return s }, draw, loop, C, D };

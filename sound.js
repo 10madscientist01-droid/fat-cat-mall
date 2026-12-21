@@ -1,14 +1,15 @@
-// 声音：全部现场合成，不用音频文件。GS.merge(级别) 合成、GS.sell(是否大单) 交货……；GS.mute 静音，GS.wake() 在手指碰屏幕时调用
+// 声音：全部现场合成，不用音频文件。GS.merge(级别) 合成、GS.sell(是否大单) 交货……；GS.volume 音效音量，GS.music 音乐音量，GS.wake() 在手指碰屏幕时调用，GS.rest(是否切到后台)
 (function (g) {
-  const GS = { mute: false }; let ac, out, echo, vol, lv = 70;
+  const GS = {}; let ac, out, echo, vol, lv = 70, ml = 70;
   // 音量 0~100：70 是原来的大小，100 大约响一倍。iPhone 上网页改不了手机音量，只能改自己的
   GS.volume = v => { lv = Math.max(0, Math.min(100, v)); if (vol) vol.gain.setTargetAtTime(Math.pow(lv / 70, 1.35), ac.currentTime, .015); };
+  const mg = () => want * 1.4 * Math.pow(ml / 70, 1.35); GS.music = v => { ml = Math.max(0, Math.min(100, v)); if (mus) mus.gain.setTargetAtTime(mg(), ac.currentTime, .03) }; // 音乐自己一条路，不跟音效的音量
   // iPhone 只认「抬手」那一下才准出声，所以按下、抬起、点击都要叫一次 wake
   GS.use = c => {
     ac = c; const z = c.createDynamicsCompressor(); z.threshold.value = -14; z.ratio.value = 5; z.attack.value = .002; z.release.value = .12;
     out = c.createGain(); out.gain.value = .95; vol = c.createGain(); vol.gain.value = Math.pow(lv / 70, 1.35);
     const top = c.createDynamicsCompressor(); top.threshold.value = -3; top.knee.value = 0; top.ratio.value = 20; top.attack.value = .001; top.release.value = .08; out.connect(z).connect(vol).connect(top).connect(c.destination); // 最后一道防止开大了破音
-    mus = c.createGain(); mus.gain.value = want; mus.connect(vol);
+    mus = c.createGain(); mus.gain.value = mg(); mus.connect(top);
     echo = c.createGain(); echo.gain.value = .22; const d = c.createDelay(.5), f = c.createBiquadFilter(), k = c.createGain(); d.delayTime.value = .11; f.type = 'lowpass'; f.frequency.value = 3200; k.gain.value = .32; // 一点点回声，听起来像在屋子里
     echo.connect(d).connect(f).connect(out); f.connect(k).connect(d);
   };
@@ -26,11 +27,22 @@
   };
   GS.song = (from, count, t) => { for (let i = 0; i < count; i++) playBar(from + i, t + i * BEAT * 4) };
   const pump = () => { if (!want || !ac || ac.state !== 'running') return; const t = ac.currentTime; if (next < t) next = t + .15; while (next < t + 1.4) { playBar(bar++, next); next += BEAT * 4 } };
-  GS.bgm = on => { want = on ? 1 : 0; if (mus) mus.gain.setTargetAtTime(want ? 1 : 0, ac.currentTime, .12); if (want && !timer) { next = 0; bar -= bar % 8; timer = setInterval(pump, 300) } else if (!want) { clearInterval(timer); timer = 0 } };
+  GS.bgm = on => { want = on ? 1 : 0; if (mus) mus.gain.setTargetAtTime(mg(), ac.currentTime, .12); if (want && !timer) { timer = setInterval(pump, 300) } else if (!want) { clearInterval(timer); timer = 0 } };
+  // iPhone 的老毛病（WebKit 291892、283419、276016）：切到后台或来电以后，声音系统会显示 running 却不出声，resume 也叫不醒，只能重新建一个
+  const nav = g.navigator || {}, IOS = !!nav.audioSession || /iP(hone|ad|od)/.test(nav.userAgent || ''); let stale = 0, tried = 0, mark = null, loud = 0;
+  GS.canLoud = !!nav.audioSession; // 能不能选「手机静音时也出声」
+  const sess = () => { try { if (nav.audioSession) nav.audioSession.type = loud ? 'playback' : 'ambient' } catch (e) { } };
+  GS.loud = on => { if (loud !== (on ? 1 : 0)) { loud = on ? 1 : 0; stale = ac ? 1 : 0; sess() } };
+  const build = () => { const old = ac; ac = null; sess(); GS.use(new (g.AudioContext || g.webkitAudioContext)()); stale = tried = next = 0; last = -9; mark = null; if (old) try { const p = old.close(); p && p.catch && p.catch(() => { }) } catch (e) { } };
   GS.wake = () => {
-    try { if (!ac) { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; GS.use(new (g.AudioContext || g.webkitAudioContext)()); } if (ac.state !== 'running' && ac.state !== 'closed') { const p = ac.resume(); p && p.catch && p.catch(() => { }); } } catch (e) { }
+    try {
+      const t = Date.now(), run = ac && ac.state === 'running';
+      if (!ac || ac.state === 'closed' || stale || !run && tried && t - tried > 600 || run && mark && t - mark.t > 600 && ac.currentTime === mark.c) build(); // 没建过、去过后台、叫了没醒、时钟卡住
+      if (ac.state !== 'running') { if (!tried) tried = t; const c = ac, p = c.resume(), up = () => { if (c === ac && c.state === 'running') tried = 0 }; up(); p && p.then && p.then(up, () => { }) } else { tried = 0; if (!mark || t - mark.t > 600) mark = { t, c: ac.currentTime } }
+    } catch (e) { }
   };
-  const now = () => ac.currentTime, ok = () => ac && out && !GS.mute && lv > 0;
+  GS.rest = hide => { if (!ac) return; mark = null; tried = 0; try { if (hide) { if (IOS) stale = 1; const p = ac.suspend(); p && p.catch && p.catch(() => { }) } else { const p = ac.resume(); p && p.catch && p.catch(() => { }) } } catch (e) { } };
+  const now = () => ac.currentTime, ok = () => ac && out && lv > 0;
   // 一个音：f 频率，to 滑到哪，v 音量，t 多长
   const osc = (f, { at = 0, t = .15, v = .2, type = 'sine', to, wet = 0 } = {}) => {
     const s = now() + at, o = ac.createOscillator(), a = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, s); if (to) o.frequency.exponentialRampToValueAtTime(to, s + t * .7);

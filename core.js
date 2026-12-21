@@ -14,7 +14,7 @@ C.val=it=>Math.round(D.VAL(it.k,it.l)*(it.b?D.BR:1));
 C.eq=(a,b)=>!!a&&!!b&&a.k===b.k&&a.l===b.l&&!a.b===!b.b; // b 是品牌店来的正品，和自己缝的不能互相顶替
 C.tags=it=>D.ITEM[C.id(it)][1];
 C.fresh=now=>{const s={v:2,coin:100,rep:0,board:Array(C.N).fill(null),inbox:[],truck:null,cust:Array(C.SEATS).fill(null),next:[now,now+3500,0,0,0],mat:{C:0,M:0,L:0},sew:{lv:1,q:[],end:0,in:{C:0,M:0,L:0},k:'T',l:1},sew2:null,wh:{lv:1,m:{}},shop:{},bag:[],pc:0,
- sup:{},fac:{},staff:{nai:{lv:0,on:1,t:now},mei:{lv:0,on:1,t:now,work:0,nap:0},cai:{lv:0,on:1,t:now,ls:{T:2,P:1,H:1,B:2}}},decor:0,gv:7,mk:{},hot:'',hot2:'',hb:[],sign:1,day:1,tin:0,quo:D.DAY.base,qm:D.DAY.base,qb:[],home:0,boss:{cat:'ju',acc:'g'},shut:0,bill:null,debt:0,gem:0,saved:0,led:{},goal:0,got:{},cart:1,cn:0,prog:{},seen:{},hike:0,last:now,pt:now,mute:0,made:0,uid:1};
+ sup:{},fac:{},staff:{nai:{lv:0,on:1,t:now},mei:{lv:0,on:1,t:now,work:0,nap:0},cai:{lv:0,on:1,t:now,ls:{T:2,P:1,H:1,B:2}}},decor:0,gv:7,mk:{},hot:'',hot2:'',hb:[],sign:1,day:1,tin:0,quo:D.DAY.base,qm:D.DAY.base,qb:[],home:0,boss:{cat:'ju',acc:'g'},shut:0,bill:null,debt:0,gem:0,saved:0,led:{},goal:0,got:{},cart:1,cn:0,prog:{},seen:{},hike:0,last:now,pt:now,vm:70,vs:70,loud:0,made:0,uid:1};
  for(const k of MS)s.sup[k]={n:0,f:1};MS.forEach((k,i)=>{s.board[C.mach(s)+1+i]={k,n:D.START[k]}});
  return s};
 // 第 5 版改成「材料 → 缝纫机」：旧的四家批发商换成三家材料厂，帽子厂退钱，路上的货直接到
@@ -23,7 +23,7 @@ const turn=(s,o)=>{const n=k=>o.sup&&o.sup[k]&&o.sup[k].n||0,F=o.fac||{},f=x=>({
  s.fac={};if(F.T)s.fac.C=f(F.T);if(F.P)s.fac.M=f(F.P);if(F.B)s.fac.L=f(F.B);if(F.H)s.coin+=9000;
  if(o.truck&&!o.truck.mat){o.truck.items.forEach(l=>s.inbox.push({k:o.truck.k,l}));s.truck=null}
  s.prog=Object.assign({},s.prog,{top:Math.max(0,...Object.keys(s.seen).map(x=>+x[1]))});s.goal=0;skip(s)};
-C.revive=(o,now)=>{const s=Object.assign(C.fresh(now),o);if(!(o.v>1)){s.v=2;s.coin+=30} /* 开局从 70 改成 100，补差价 */ if(!(o.gv>3)){if(!o.sign&&o.decor)s.sign=3;if(o.gv!==3)s.got={};if(o.gv===2)OLD.slice(0,o.goal).forEach(k=>s.got[k]=1);s.goal=0;skip(s);if(!o.cart&&o.sup&&o.sup.T.n)s.cart=2}if(!(o.gv>=5))turn(s,o);if(s.sew2)s.sew2=Object.assign(blank(),s.sew2);for(const m of [C.mach(s),C.whc(s),...s.sew2?[C.mach(s)+1]:[]])if(s.board[m]){s.inbox.unshift(s.board[m]);s.board[m]=null} /* 左下角让给缝纫机，右下角让给仓库 */
+C.revive=(o,now)=>{const s=Object.assign(C.fresh(now),o);if(o.vs===undefined){s.vs=o.mute?0:70;s.vm=o.mute||o.bgm===0?0:70} /* 以前只有开和关 */ for(const k of ['vm','vs'])s[k]=Math.max(0,Math.min(100,Math.round(+s[k])||0));delete s.mute;delete s.bgm;if(!(o.v>1)){s.v=2;s.coin+=30} /* 开局从 70 改成 100，补差价 */ if(!(o.gv>3)){if(!o.sign&&o.decor)s.sign=3;if(o.gv!==3)s.got={};if(o.gv===2)OLD.slice(0,o.goal).forEach(k=>s.got[k]=1);s.goal=0;skip(s);if(!o.cart&&o.sup&&o.sup.T.n)s.cart=2}if(!(o.gv>=5))turn(s,o);if(s.sew2)s.sew2=Object.assign(blank(),s.sew2);for(const m of [C.mach(s),C.whc(s),...s.sew2?[C.mach(s)+1]:[]])if(s.board[m]){s.inbox.unshift(s.board[m]);s.board[m]=null} /* 左下角让给缝纫机，右下角让给仓库 */
  if(!(o.gv>=6)){s.sew=Object.assign(C.fresh(now).sew,s.sew);if(!o.mat){s.mat=Object.assign({},D.START);s.board=s.board.map(b=>isMat(b)?null:b)}for(const k of MS)C.fetchMat(s,k)} /* 第 6 版：材料上货架 */C.ms(s).forEach((w,n)=>C.unload(s,0,n)); /* 机器里只留一件的料 */
  for(const i in s.shop)for(const g of s.shop[i]||[])g.p=Math.min(g.p,priceB(g.k,g.l,D.SHOPS[i].f[1])); /* 同行进价调低过 */
  s.staff=Object.assign(C.fresh(now).staff,s.staff);if(!(o.gv>=7)){s.mk=Object.assign({},s.seen);if(o.gv>3){s.goal=0;skip(s)}} /* 第 7 版：mk 是亲手做过的款；目标插了新的，从头数到第一个没领过的 */
