@@ -8,9 +8,25 @@
     ac = c; const z = c.createDynamicsCompressor(); z.threshold.value = -14; z.ratio.value = 5; z.attack.value = .002; z.release.value = .12;
     out = c.createGain(); out.gain.value = .95; vol = c.createGain(); vol.gain.value = Math.pow(lv / 70, 1.35);
     const top = c.createDynamicsCompressor(); top.threshold.value = -3; top.knee.value = 0; top.ratio.value = 20; top.attack.value = .001; top.release.value = .08; out.connect(z).connect(vol).connect(top).connect(c.destination); // 最后一道防止开大了破音
+    mus = c.createGain(); mus.gain.value = want; mus.connect(vol);
     echo = c.createGain(); echo.gain.value = .22; const d = c.createDelay(.5), f = c.createBiquadFilter(), k = c.createGain(); d.delayTime.value = .11; f.type = 'lowpass'; f.frequency.value = 3200; k.gain.value = .32; // 一点点回声，听起来像在屋子里
     echo.connect(d).connect(f).connect(out); f.connect(k).connect(d);
   };
+  // 背景音乐：木琴主旋律、低音、轻拨和弦，A A' B A 四段八小节，随机漏几个音，每一遍不完全一样。走单独的 mus，不经过音效的压缩
+  let mus, want = 0, timer = 0, bar = 0, next = 0; const BEAT = .64, MID = { c: 72, d: 74, e: 76, f: 77, g: 79, a: 81, b: 83, C: 84, D: 86, E: 88 }, hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  const CH = { C: [48, 64, 67, 72], A: [45, 64, 69, 72], F: [41, 65, 69, 72], G: [43, 62, 67, 71], D: [50, 65, 69, 74], E: [40, 64, 67, 71] };
+  const PA = 'e.g.a.g. e...c.d. f.a.C.a. g...d... e.g.a.g. C...a.g.', SONG = [['CAFGCADG', PA + ' f.e.d.e. d.......'], ['CAFGCAGC', PA + ' f.a.g.b. C.......'], ['FGEAFGCC', 'a.a.C.a. b.b.D.b. g.g.b.g. a...e... f.a.C.D. b.g.a.b. C...g.e. c.......'], ['CAFGCAGC', PA + ' f.a.g.b. C.......']];
+  const tone = (f, s, t, v, type = 'sine') => { const o = ac.createOscillator(), a = ac.createGain(); o.type = type; o.frequency.value = f; a.gain.setValueAtTime(.0001, s); a.gain.exponentialRampToValueAtTime(v, s + .012); a.gain.exponentialRampToValueAtTime(.0004, s + t); o.connect(a); a.connect(mus); o.start(s); o.stop(s + t + .03) };
+  const playBar = (n, t) => {
+    const round = Math.floor(n / 36), k = n % 36; if (k > 33) return; const bk = Math.min(k, 31), [ch, mel] = SONG[bk >> 3], c = CH[k > 31 ? 'C' : ch[bk & 7]]; // 每遍 32 小节，两小节收尾，再空两小节
+    tone(hz(c[0]), t, 1.1, .16, 'triangle'); tone(hz(c[0] + 7), t + 2 * BEAT, .9, .1, 'triangle');
+    for (const b of [1, 3]) c.slice(1).forEach((m, i) => tone(hz(m - 12), t + b * BEAT + i * .018, .5, .034, 'triangle'));
+    if (k > 31 || round % 3 === 2 && bk >> 3 === 1) return; // 第三遍有一段只留伴奏
+    [...mel.split(' ')[bk & 7]].forEach((x, i) => { if (!MID[x] || i && Math.random() < .1) return; const s = t + i * BEAT / 2 + (i & 1 ? .05 : 0), f = hz(MID[x] - (round & 1 ? 12 : 0)); tone(f, s, .75, .1); tone(f * 4, s, .16, .018) });
+  };
+  GS.song = (from, count, t) => { for (let i = 0; i < count; i++) playBar(from + i, t + i * BEAT * 4) };
+  const pump = () => { if (!want || !ac || ac.state !== 'running') return; const t = ac.currentTime; if (next < t) next = t + .15; while (next < t + 1.4) { playBar(bar++, next); next += BEAT * 4 } };
+  GS.bgm = on => { want = on ? 1 : 0; if (mus) mus.gain.setTargetAtTime(want ? 1 : 0, ac.currentTime, .12); if (want && !timer) { next = 0; bar -= bar % 8; timer = setInterval(pump, 300) } else if (!want) { clearInterval(timer); timer = 0 } };
   GS.wake = () => {
     try { if (!ac) { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; GS.use(new (g.AudioContext || g.webkitAudioContext)()); } if (ac.state !== 'running' && ac.state !== 'closed') { const p = ac.resume(); p && p.catch && p.catch(() => { }); } } catch (e) { }
   };
