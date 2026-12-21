@@ -14,7 +14,7 @@ C.val=it=>Math.round(D.VAL(it.k,it.l)*(it.b?D.BR:1));
 C.eq=(a,b)=>!!a&&!!b&&a.k===b.k&&a.l===b.l&&!a.b===!b.b; // b 是品牌店来的正品，和自己缝的不能互相顶替
 C.tags=it=>D.ITEM[C.id(it)][1];
 C.fresh=now=>{const s={v:2,coin:100,rep:0,board:Array(C.N).fill(null),inbox:[],truck:null,cust:Array(C.SEATS).fill(null),next:[now,now+3500,0,0,0],mat:{C:0,M:0,L:0},sew:{lv:1,q:[],end:0,in:{C:0,M:0,L:0},k:'T',l:1},wh:{lv:1,m:{}},shop:{},bag:[],pc:0,
- sup:{},fac:{},staff:{nai:{lv:0,on:1,t:now},mei:{lv:0,on:1,t:now,work:0,nap:0}},decor:0,gv:6,sign:1,day:1,tin:0,quo:D.DAY.base,qm:D.DAY.base,qb:[],home:0,boss:{cat:'ju',acc:'g'},shut:0,bill:null,debt:0,led:{},goal:0,got:{},cart:1,cn:0,prog:{},seen:{},hike:0,last:now,pt:now,mute:0,made:0,uid:1};
+ sup:{},fac:{},staff:{nai:{lv:0,on:1,t:now},mei:{lv:0,on:1,t:now,work:0,nap:0}},decor:0,gv:6,sign:1,day:1,tin:0,quo:D.DAY.base,qm:D.DAY.base,qb:[],home:0,boss:{cat:'ju',acc:'g'},shut:0,bill:null,debt:0,gem:0,saved:0,led:{},goal:0,got:{},cart:1,cn:0,prog:{},seen:{},hike:0,last:now,pt:now,mute:0,made:0,uid:1};
  for(const k of MS)s.sup[k]={n:0,f:1};MS.forEach((k,i)=>{s.board[C.mach(s)+1+i]={k,n:D.START[k]}});
  return s};
 // 第 5 版改成「材料 → 缝纫机」：旧的四家批发商换成三家材料厂，帽子厂退钱，路上的货直接到
@@ -40,6 +40,9 @@ C.clock=s=>{const [a,b]=D.HOURS,n=(b-a)*60;return a*60+Math.round(s.shut?n:n*Mat
 C.can=(s,c)=>!s.debt&&s.coin>=c;
 C.signUp=s=>{const n=D.SIGNS[s.sign];if(!n||!C.can(s,n[1]))return false;s.coin-=n[1];led(s,'inv',n[1]);s.sign++;return true};
 C.tip=(s,n)=>{s.coin+=n;led(s,'tip',n)};
+// 假充值：直接到账，saved 记着「省下」多少钱
+C.pay=(s,i)=>{const p=D.PAY[i];if(!p)return 0;s.gem+=p[2];s.saved+=p[1];return p[2]};
+C.gemCoin=(s,i)=>{const e=D.EX[i];if(!e||s.gem<e[0])return 0;s.gem-=e[0];s.coin+=e[1];led(s,'gem',e[1]);return e[1]};
 C.rent=s=>s.home?0:D.DAY.rent; // 房租固定，买下店铺（home）后不用交
 C.buyHome=s=>{const n=D.DAY.home;if(s.home||!C.can(s,n))return false;s.coin-=n;led(s,'inv',n);s.home=1;return true};
 C.repay=s=>{const n=Math.min(s.debt,s.coin);s.coin-=n;s.debt-=n;return n};
