@@ -297,7 +297,7 @@ h3,p{margin:0}
 /* 店里后排：墙上的衣服、店员、今日流行 */
 #wall{position:absolute;left:50%;top:23%;transform:translateX(-50%);display:flex;gap:3px;height:17%;padding:0 5px;border-top:3px solid #8a5a38}
 #wall:has(+#crew.n4){left:40%}
-#wall[hidden],#hot[hidden]{display:none}
+#wall[hidden],#hot[hidden],#bulk[hidden]{display:none}
 #wall img{height:100%;width:auto;max-width:44px;object-fit:contain;object-position:50% 0}
 #crew button{position:absolute;bottom:31%;height:40%;transform:translateX(-50%)}
 #crew .cat{height:100%}
@@ -344,3 +344,10 @@ h3,p{margin:0}
 .sw{position:relative;flex:none;width:56px;height:32px;padding:0;border:3px solid var(--ink);border-radius:16px;background:var(--line)}
 .sw::after{content:"";position:absolute;left:2px;top:2px;width:22px;height:22px;border-radius:50%;background:var(--card);transition:left .15s}
 .sw[aria-checked=true]{background:var(--teal)}.sw[aria-checked=true]::after{left:26px}
+
+/* 同行订货的牌子、纺织机 */
+#bulk{position:absolute;left:5px;top:47px;z-index:3;background:#8a4a30;color:#fff3dd;border:2px solid #5a3421;border-radius:8px;padding:2px 6px 3px;font-size:11px;line-height:1.25;text-align:center}
+#bulk b{display:block;font:700 15px/1.2 var(--k);color:#ffd98a}#bulk i{position:absolute;left:calc(100% - 8px);top:-7px;white-space:nowrap;font:700 11px/17px system-ui;background:var(--red);color:#fff;border-radius:9px;padding:0 6px}
+.seg.k4{margin:9px 0}.seg.k4 button{padding:0 2px}.btn.fit{width:100%;margin-top:9px;background:var(--gold);color:#3b2412}
+.sup .bar{margin:4px 0}.ask>div>img{height:92px;object-fit:contain}
+@media(max-height:700px){#bulk{top:43px;padding:1px 6px 2px}#bulk b{display:inline;margin-left:4px}}
