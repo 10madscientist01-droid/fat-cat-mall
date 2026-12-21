@@ -1,0 +1,252 @@
+// 纯规则，不碰界面；所有函数传 now（毫秒），可以在 node 里跑
+(function(g){
+const D=g.CD||require('./data.js'),C={W:6,N:36};
+let rnd=Math.random;C.seed=f=>rnd=f;
+const pick=a=>a[Math.floor(rnd()*a.length)];
+const KS=C.KS=D.KS,MS=C.MS=D.MS,sum=a=>a.reduce((x,y)=>x+y,0);
+C.SEATS=D.AREA[1];
+// 第 2 版目标的顺序，旧存档靠它知道哪些奖已经领过
+const OLD=['buy','take','merge','made','deal','decor','bag','happy','hat','nai','lv3','mei','heart','own','fac2','own2'];
+const skip=s=>{while(D.GOALS[s.goal]&&s.got[D.GOALS[s.goal][0]])s.goal++};
+C.id=it=>it.k+it.l;
+const isMat=C.isMat=it=>!!it&&it.k in D.MAT; // 材料也是货架上的货：{k:'C',n:12}，没有等级
+C.val=it=>Math.round(D.VAL(it.k,it.l)*(it.b?D.BR:1));
+C.eq=(a,b)=>!!a&&!!b&&a.k===b.k&&a.l===b.l&&!a.b===!b.b; // b 是品牌店来的正品，和自己缝的不能互相顶替
+C.tags=it=>D.ITEM[C.id(it)][1];
+C.fresh=now=>{const s={v:2,coin:100,rep:0,board:Array(C.N).fill(null),inbox:[],truck:null,cust:Array(C.SEATS).fill(null),next:[now,now+3500,0,0,0],mat:{C:0,M:0,L:0},sew:{lv:1,q:[],end:0,in:{C:0,M:0,L:0},k:'T',l:1},wh:{lv:1,m:{}},shop:{},bag:[],pc:0,
+ sup:{},fac:{},staff:{nai:{lv:0,on:1,t:now},mei:{lv:0,on:1,t:now,work:0,nap:0}},decor:0,gv:6,sign:1,day:1,tin:0,quo:D.DAY.base,qm:D.DAY.base,qb:[],home:0,boss:{cat:'ju',acc:'g'},shut:0,bill:null,debt:0,led:{},goal:0,got:{},cart:1,cn:0,prog:{},seen:{},hike:0,last:now,pt:now,mute:0,made:0,uid:1};
+ for(const k of MS)s.sup[k]={n:0,f:1};MS.forEach((k,i)=>{s.board[C.mach(s)+1+i]={k,n:D.START[k]}});
+ return s};
+// 第 5 版改成「材料 → 缝纫机」：旧的四家批发商换成三家材料厂，帽子厂退钱，路上的货直接到
+const turn=(s,o)=>{const n=k=>o.sup&&o.sup[k]&&o.sup[k].n||0,F=o.fac||{},f=x=>({lv:x.lv,n:20,t:x.t,sell:x.sell,sold:0});
+ s.sup={C:{n:2*n('T')+2*n('P')+n('H'),f:1},M:{n:n('P')+n('B'),f:1},L:{n:2*n('B')+n('H'),f:1}};
+ s.fac={};if(F.T)s.fac.C=f(F.T);if(F.P)s.fac.M=f(F.P);if(F.B)s.fac.L=f(F.B);if(F.H)s.coin+=9000;
+ if(o.truck&&!o.truck.mat){o.truck.items.forEach(l=>s.inbox.push({k:o.truck.k,l}));s.truck=null}
+ s.prog=Object.assign({},s.prog,{top:Math.max(0,...Object.keys(s.seen).map(x=>+x[1]))});s.goal=0;skip(s)};
+C.revive=(o,now)=>{const s=Object.assign(C.fresh(now),o);if(!(o.v>1)){s.v=2;s.coin+=30} /* 开局从 70 改成 100，补差价 */ if(!(o.gv>3)){if(!o.sign&&o.decor)s.sign=3;if(o.gv!==3)s.got={};if(o.gv===2)OLD.slice(0,o.goal).forEach(k=>s.got[k]=1);s.goal=0;skip(s);if(!o.cart&&o.sup&&o.sup.T.n)s.cart=2}if(!(o.gv>=5))turn(s,o);for(const m of [C.mach(s),C.whc(s)])if(s.board[m]){s.inbox.unshift(s.board[m]);s.board[m]=null} /* 左下角让给缝纫机，右下角让给仓库 */
+ if(!(o.gv>=6)){s.sew=Object.assign(C.fresh(now).sew,s.sew);if(!o.mat){s.mat=Object.assign({},D.START);s.board=s.board.map(b=>isMat(b)?null:b)}for(const k of MS)C.fetchMat(s,k)} /* 第 6 版：材料上货架 */C.unload(s); /* 机器里只留一件的料 */
+ for(const i in s.shop)for(const g of s.shop[i]||[])g.p=Math.min(g.p,priceB(g.k,g.l,D.SHOPS[i].f[1])); /* 同行进价调低过 */
+ s.gv=6;if(o.qm===undefined)s.qm=s.quo;while(s.cust.length<C.SEATS)s.cust.push(null);while(s.next.length<C.SEATS)s.next.push(0);
+ for(const k of MS)s.sup[k]=Object.assign({n:0,f:1},s.sup[k]);return s};
+C.lv=s=>{let l=1;while(l<D.REP.length&&s.rep>=D.REP[l])l++;return l};
+const led=(s,k,n)=>{s.led[k]=(s.led[k]||0)+n}; // 当天账本
+C.sign=s=>D.SIGNS[s.sign-1];
+// 平均每天来几位；当天的人数 quo 在开门时由 crowd 定下（qm 是当时的平均数，qb 是没用完的浮动），升级从第二天起算
+C.quota=s=>D.DAY.base+C.sign(s)[2]+(s.decor>=1?4:0)+(s.decor>=6?8:0);
+const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const crowd=s=>{if(!s.qb.length)s.qb=shuf(D.DAY.wave.slice());const m=s.qm=C.quota(s),f=s.qb.pop();return m+Math.sign(f)*Math.round(m*Math.abs(f))};
+// 现在几点（从 0 点起的分钟）：第一位客人九点到，最后一位快六点到，全送走就是六点
+C.clock=s=>{const [a,b]=D.HOURS,n=(b-a)*60;return a*60+Math.round(s.shut?n:n*Math.max(0,s.tin-1)/s.quo)};
+C.can=(s,c)=>!s.debt&&s.coin>=c;
+C.signUp=s=>{const n=D.SIGNS[s.sign];if(!n||!C.can(s,n[1]))return false;s.coin-=n[1];led(s,'inv',n[1]);s.sign++;return true};
+C.tip=(s,n)=>{s.coin+=n;led(s,'tip',n)};
+C.rent=s=>s.home?0:D.DAY.rent; // 房租固定，买下店铺（home）后不用交
+C.buyHome=s=>{const n=D.DAY.home;if(s.home||!C.can(s,n))return false;s.coin-=n;led(s,'inv',n);s.home=1;return true};
+C.repay=s=>{const n=Math.min(s.debt,s.coin);s.coin-=n;s.debt-=n;return n};
+// 今天要交的账：歇了一整天的店员不用发工资
+C.costs=s=>{const d=D.DAY,o={rent:C.rent(s),power:d.power+d.powerDecor*s.decor+Object.values(s.fac).reduce((a,f)=>a+d.powerFac*f.lv,0)};
+ for(const k of ['nai','mei']){const p=s.staff[k];o[k]=p.lv&&p.w?d.wage[k][p.lv]:0}o.sum=o.rent+o.power+o.nai+o.mei;return o};
+C.close=s=>{const c=C.costs(s),due=c.sum+s.debt,pay=Math.max(0,Math.min(due,s.coin-D.DAY.keep));s.coin-=pay;s.bill={day:s.day,cost:c,old:s.debt,pay,led:s.led,n:s.tin};s.debt=due-pay;s.bill.debt=s.debt;s.shut=1;bump(s,'day');return s.bill};
+C.nextDay=(s,now)=>{s.day++;s.tin=0;s.quo=crowd(s);s.led={};s.shut=0;s.bill=null;s.next=[now+500,now+2500,now+4500,now+6500,now+8500];stock(s);for(const k in s.fac)s.fac[k].sold=0;for(const k of ['nai','mei'])s.staff[k].w=0};
+C.cells=s=>s.decor>=5?36:30;
+C.slots=s=>Math.min(C.SEATS,2+(s.decor>=3?1:0)+sum(D.SIGNS.slice(0,s.sign).map(x=>x[6]||0))); // 同时接待几位：暖灯、红雨棚、金字大门头各加一位
+// 缝纫机固定占货架左下角一格：那一格在 board 里永远是空的，放东西前都要绕开
+C.mach=s=>C.cells(s)-6;
+C.whc=s=>C.cells(s)-1; // 仓库固定占右下角一格，规矩一样
+const fix=(s,i)=>i===C.mach(s)||i===C.whc(s);
+C.empty=(s,i)=>!s.board[i]&&i<C.cells(s)&&!fix(s,i);
+C.free=s=>{let n=0;for(let i=0;i<C.cells(s);i++)if(C.empty(s,i))n++;return n};
+C.vac=s=>s.board.findIndex((b,i)=>C.empty(s,i));
+// 缝好的货落在离机器最近的空格
+const near=s=>{const m=C.mach(s),d=i=>Math.hypot(i%6-m%6,Math.floor(i/6)-Math.floor(m/6));let r=-1;for(let i=0;i<C.cells(s);i++)if(C.empty(s,i)&&(r<0||d(i)<d(r)))r=i;return r};
+C.open=(s,k)=>C.lv(s)>=D.KLV[k];
+// 正摆在品牌店里、最便宜的那件（没有就是 0）
+C.offer=(s,t)=>{let p=0;for(const i in s.shop)for(const g of s.shop[i]||[])if(g.n&&C.eq({...g,b:1},t)&&(!p||g.p<p))p=g.p;return p};
+C.shopOpen=(s,i)=>C.lv(s)>=D.SHOPS[i].lv;
+C.cart=s=>{const [name,cap,secs,,say]=D.CARTS[s.cart-1];return {name,cap,secs,say}};
+C.cartUp=s=>{const n=D.CARTS[s.cart];if(!n||!C.can(s,n[3])||s.truck)return false;s.coin-=n[3];led(s,'inv',n[3]);s.cart++;return true};
+C.hearts=(s,k)=>D.SUP[k].need.filter(x=>s.sup[k].n>=x).length;
+C.price=(s,k)=>{if(s.fac[k])return 0;const u=s.sup[k];return Math.max(1,Math.round(D.MAT[k][2]*u.f*(1+(k==='C'&&s.hike?D.HIKE:0))*(1-C.hearts(s,k)*.03)))};
+C.cap=s=>C.cart(s).cap+(s.staff.mei.lv?2:0);
+const top=(s,it)=>{s.prog.top=Math.max(s.prog.top||0,it.l)}; // 自己做出来过的最高级
+const see=(s,it)=>{const i=C.id(it);if(!s.seen[i]){s.seen[i]=1;return true}return false};
+const bump=(s,k,n=1)=>{s.prog[k]=(s.prog[k]||0)+n}; // 一直累计，提前做到的也算
+// 有些目标可能早就做到了
+C.goal=s=>{const q=D.GOALS[s.goal];if(!q)return null;const [k,t,n,r]=q;let p=s.prog[k]||0;
+ const q1={decor:s.decor,home:s.home,sign2:s.sign>1,sign3:s.sign>2,day:s.day>1||s.shut,nai:s.staff.nai.lv,mei:s.staff.mei.lv,heart:s.fac.C||C.hearts(s,'C')>=3,own:s.fac.C,own2:Object.keys(s.fac).length>1,
+  fac2:Object.values(s.fac).some(f=>f.lv>1),lv3:s.prog.top>=3,lv5:s.prog.top>=5,lv8:s.prog.top>=8,merge:s.made,cart2:s.cart>1,cart3:s.cart>2,sew2:s.sew.lv>1,wh2:s.wh.lv>1};
+ if(k in q1)p=q1[k]?1:0;
+ return {k,t,n,r,p:Math.min(p,n),done:p>=n}};
+C.claim=s=>{const q=C.goal(s);if(!q||!q.done)return 0;s.coin+=q.r;led(s,'gift',q.r);s.got[q.k]=1;s.goal++;skip(s);return q.r};
+// 进货单 bk={C,M,L 各几份,b:[[店,第几样]..]}：一箱 4 份材料或 1 件品牌货，一趟拉完；钱在发车时付，自己的厂不要钱
+C.boxes=bk=>sum(MS.map(k=>Math.ceil((bk[k]||0)/D.BOX)))+(bk.b||[]).length;
+C.matCap=s=>D.WH[s.wh.lv-1][2];
+// 一共有多少份：仓库、货架、门口、机器里都算。总数不超过仓库上限，所以货架上的材料随时收得进仓库
+C.matN=(s,k)=>s.mat[k]+s.sew.in[k]+sum(s.board.concat(s.inbox).map(b=>b&&b.k===k?b.n:0));
+C.room=(s,k)=>Math.max(0,C.matCap(s)-C.matN(s,k)-(s.truck&&s.truck.mat[k]||0));
+C.maxMat=(s,k)=>Math.min(C.room(s,k),s.fac[k]?s.fac[k].n:1e9);
+C.cost=(s,bk)=>sum(MS.map(k=>(bk[k]||0)*C.price(s,k)))+sum((bk.b||[]).map(([i,j])=>s.shop[i][j].p));
+C.buy=(s,bk,now)=>{if(s.truck)return 'busy';const b=bk.b||[],n=C.boxes(bk);if(!n)return 'none';if(n>C.cap(s))return 'cap';
+ for(const k of MS)if((bk[k]||0)>C.maxMat(s,k))return s.fac[k]&&bk[k]>s.fac[k].n?'empty':'full';
+ if(b.some(([i,j])=>!C.shopOpen(s,i)||!s.shop[i]||!s.shop[i][j]||s.shop[i][j].n<1))return 'gone';
+ const c=C.cost(s,bk);if(s.coin<c)return 'poor';s.coin-=c;led(s,'buy',c);const mat={};
+ for(const k of MS)if(bk[k]){mat[k]=bk[k];if(s.fac[k])s.fac[k].n-=bk[k];else s.sup[k].n+=bk[k];bump(s,'mat')}
+ const items=b.map(([i,j])=>{const g=s.shop[i][j];g.n--;return {k:g.k,l:g.l,b:1}});if(b.length)bump(s,'brand',b.length);
+ s.truck={mat,items,box:n,t0:now,end:now+C.cart(s).secs*1000};return ''};
+// 帮忙配一车材料：哪样最缺先装哪样，钱最多花掉 keep 以外的
+C.suggest=(s,keep=0)=>{const bk={C:0,M:0,L:0,b:[]},w={C:5,M:2,L:3};let left=s.coin-keep;
+ for(let i=0;i<C.cap(s);i++){const o=MS.filter(k=>C.maxMat(s,k)-bk[k]>=D.BOX&&C.price(s,k)*D.BOX<=left).sort((a,b)=>(C.matN(s,a)+bk[a])/w[a]-(C.matN(s,b)+bk[b])/w[b])[0];if(!o)break;bk[o]+=D.BOX;left-=C.price(s,o)*D.BOX}return bk};
+// 品牌店上新：有人指定的那件一定留着
+const wanted=s=>s.cust.filter(c=>c&&c.br).flatMap(c=>c.items.filter(t=>!c.wear[t.k]));
+const hasB=(s,t)=>s.board.some(b=>C.eq(b,t))||s.inbox.some(b=>C.eq(b,t))||s.wh.m[C.key(t)]>0||!!s.truck&&s.truck.items.some(b=>C.eq(b,t));
+const priceB=(k,l,f)=>Math.max(1,Math.round(C.val({k,l,b:1})*f));
+const stock=C.stock=s=>{const w=wanted(s).filter(t=>!hasB(s,t));for(const i in D.SHOPS){if(!C.shopOpen(s,i))continue;const u=D.SHOPS[i],old=s.shop[i]||[],a=[];
+  for(const t of w)if(t.l>=u.lo&&t.l<=u.hi&&!Object.keys(s.shop).some(x=>x<i&&(s.shop[x]||[]).some(g=>g.n&&C.eq({...g,b:1},t)))&&!a.some(g=>C.eq({...g,b:1},t)))a.push(old.find(g=>g.n&&C.eq({...g,b:1},t))||{k:t.k,l:t.l,p:priceB(t.k,t.l,u.f[1]),n:1});
+  const ks=KS.filter(k=>C.open(s,k));for(let z=0;a.length<u.n&&z<60;z++){const k=pick(ks),l=u.lo+Math.floor(rnd()*(u.hi-u.lo+1));if(a.some(g=>g.k===k&&g.l===l))continue;a.push({k,l,p:priceB(k,l,u.f[0]+rnd()*(u.f[1]-u.f[0])),n:rnd()<.35?2:1})}
+  s.shop[i]=a}};
+// 缝纫机：材料拖进来放在 in 里，只收一件的量；不会自己开工，C.start 一次缝一件（用户要求）。q 是正在缝的（旧存档可能排着好几件）
+C.sewTime=(s,l)=>D.SEW[s.sew.lv-1][1]*(1+.5*(l-1))*1000;
+C.need=(k,l=1)=>{const o={};for(const m in D.RECIPE[k])o[m]=D.RECIPE[k][m]*Math.pow(2,l-1);return o};
+// 选的样子正缺哪样材料；一样不缺就能开工
+C.sewLack=s=>{const w=s.sew,o=C.need(w.k,w.l);return Object.keys(o).filter(m=>w.in[m]<o[m])};
+C.ready=s=>!C.sewLack(s).length;
+C.start=(s,now)=>{const w=s.sew;if(w.q.length||!C.ready(s))return false;const o=C.need(w.k,w.l);for(const m in o)w.in[m]-=o[m];w.q.push({k:w.k,l:w.l});w.end=now+C.sewTime(s,w.l);return true};
+// 把机器里的材料拿回货架：all=1 全拿，否则只拿这个样子用不上的
+C.unload=(s,all)=>{let n=0;const o=all?{}:C.need(s.sew.k,s.sew.l);for(const k of MS){const m=Math.max(0,s.sew.in[k]-(o[k]||0));s.sew.in[k]-=m;n+=m;for(let x=m;x>0;x-=D.STACK)s.inbox.push({k,n:Math.min(x,D.STACK)})}if(n)C.unpack(s);return n};
+// 给这一类挑个合适的级别：有定制就挑正好用得上的，没有就用上次选的
+C.patLv=(s,k)=>{const x=C.todo(s).find(x=>x.t.k===k),m=D.SEW[s.sew.lv-1][3];return x?Math.min(m,x.t.l,Math.floor(Math.log2(x.n))+1):Math.min(m,(s.sew.ls||{})[k]||1)};
+C.pat=(s,k,l)=>{if(!C.open(s,k))return false;s.sew.k=k;s.sew.l=Math.max(1,Math.min(D.SEW[s.sew.lv-1][3],l));(s.sew.ls=s.sew.ls||{})[k]=s.sew.l;C.unload(s);return true};
+// 把一叠材料放进机器，只拿一件要的量：选的样子用不上它，就换成用得上的（先看定制缺什么）
+C.load=(s,i)=>{const it=s.board[i],w=s.sew;if(!isMat(it))return {err:'none'};let turn='';
+ if(!D.RECIPE[w.k][it.k]){const ks=KS.filter(k=>C.open(s,k)&&D.RECIPE[k][it.k]),td=C.todo(s).map(x=>x.t.k),k=ks.find(k=>td.includes(k))||ks[0];if(!k)return {err:'none'};turn=k;w.k=k;w.l=C.patLv(s,k)}
+ const want=C.need(w.k,w.l)[it.k]-w.in[it.k];if(want<1)return {err:'full',turn};
+ // 这一叠不够，就从货架别的叠、再从仓库补齐，拖一次就够
+ let n=0;for(const j of [i,...s.board.keys()]){const b=s.board[j];if(b&&b.k===it.k){const m=Math.min(b.n,want-n);n+=m;b.n-=m;if(!b.n)s.board[j]=null}}const m=Math.min(s.mat[it.k],want-n);s.mat[it.k]-=m;n+=m;w.in[it.k]+=n;if(turn)C.unload(s);if(!s.board.some(b=>b&&b.k===it.k))C.fetchMat(s,it.k); /* 货架用完，自动从仓库补一叠 */return {n,turn,lack:C.sewLack(s)}};
+C.sewUp=s=>{const n=D.SEW[s.sew.lv];if(!n||!C.can(s,n[4]))return false;s.coin-=n[4];led(s,'inv',n[4]);s.sew.lv++;return true};
+// 接下的定制还缺多少 1 级货
+C.todo=s=>{const o=[],got={};for(const c of s.cust)if(c&&c.acc&&!c.br)for(const t of c.items)if(!c.wear[t.k]){const n=C.lack(s,t);if(n&&!got[t.k]){got[t.k]=1;o.push({t,n})}}return o};
+// 仓库：同样的货叠在一起记件数
+C.key=it=>it.k+it.l+(it.b?'*':'');
+C.unkey=x=>x[2]?{k:x[0],l:+x[1],b:1}:{k:x[0],l:+x[1]};
+C.whN=s=>sum(Object.values(s.wh.m));
+C.whCap=s=>D.WH[s.wh.lv-1][1];
+C.store=(s,i)=>{const it=s.board[i];if(isMat(it)){const m=Math.min(it.n,C.matCap(s)-s.mat[it.k]);if(m<1)return false;s.mat[it.k]+=m;it.n-=m;if(!it.n)s.board[i]=null;bump(s,'store');return true}if(!it||C.whN(s)>=C.whCap(s))return false;if(isMat(it))return false;const x=C.key(it);s.wh.m[x]=(s.wh.m[x]||0)+1;s.board[i]=null;bump(s,'store');return true};
+C.fetch=(s,x)=>{if(!s.wh.m[x])return -1;const i=C.vac(s);if(i<0)return -1;s.board[i]=C.unkey(x);if(!--s.wh.m[x])delete s.wh.m[x];return i};
+// 从仓库拿一叠材料放到机器旁边
+C.fetchMat=(s,k)=>{const n=Math.min(D.STACK,s.mat[k]),i=n?near(s):-1;if(i<0)return -1;s.board[i]={k,n};s.mat[k]-=n;return i};
+C.whUp=s=>{const n=D.WH[s.wh.lv];if(!n||!C.can(s,n[3]))return false;s.coin-=n[3];led(s,'inv',n[3]);s.wh.lv++;return true};
+// 店里的客人用不上的货
+const lvOk=(c,x)=>(!c.min||x.l>=c.min)&&(!c.max||x.l<=c.max);
+C.fits=(c,it)=>c.items?c.items.some(t=>C.eq(t,it)&&!c.wear[t.k]):c.want.includes(it.k)&&lvOk(c,it)&&(!c.tags.length||C.tags(it).some(t=>c.tags.includes(t)));
+C.tidy=s=>{let n=0;const one={};for(let i=0;i<C.cells(s);i++){const it=s.board[i];if(isMat(it)){if(one[it.k]&&C.store(s,i))n++;one[it.k]=1}if(it&&!isMat(it)&&!s.cust.some(c=>c&&(C.fits(c,it)||c.items&&!c.br&&!it.b&&c.items.some(t=>t.k===it.k&&it.l<=t.l&&!c.wear[t.k])))&&C.store(s,i))n++}return n};
+// 兜底：没钱没货没材料时灰师傅赊一车布
+C.broke=s=>!s.truck&&!s.inbox.length&&!s.board.some(b=>b&&!isMat(b))&&!C.whN(s)&&!s.sew.q.length&&!s.fac.C&&!s.cust.some(c=>c&&Object.keys(c.wear).length)&&C.matN(s,'C')<2&&!(C.matN(s,'L')>1&&C.matN(s,'M'))&&s.coin<C.price(s,'C')*4;
+C.rescue=(s,now)=>{if(!C.broke(s))return false;s.truck={mat:{C:8},items:[],box:2,t0:now,end:now+4000,free:1};return true};
+// 门口的货搬上架：材料先叠到同样的上面，货架上每种只留一叠，多的直接进仓库
+C.unpack=s=>{let n=0;s.inbox=s.inbox.filter(it=>{const mt=isMat(it);
+ if(mt){s.board.forEach(b=>{if(b&&b.k===it.k&&it.n){const m=Math.min(it.n,D.STACK-b.n);b.n+=m;it.n-=m}});if(!it.n){n++;return false}}
+ const i=mt?s.board.some(b=>b&&b.k===it.k)?-1:near(s):C.vac(s);if(i>=0){s.board[i]=it;if(!mt)see(s,it);n++;return false}
+ if(mt){const m=Math.min(it.n,C.matCap(s)-s.mat[it.k]);s.mat[it.k]+=m;it.n-=m;if(!it.n){n++;return false}}return true});return n};
+C.canMerge=(s,a,b)=>{const x=s.board[a],y=s.board[b];return a!==b&&!!x&&!!y&&!x.b&&!y.b&&x.k===y.k&&x.l===y.l&&x.l<D.LMAX};
+C.canStack=(s,a,b)=>{const x=s.board[a],y=s.board[b];return a!==b&&isMat(x)&&isMat(y)&&x.k===y.k&&y.n<D.STACK};
+C.move=(s,a,b)=>{if(a===b||b>=C.cells(s)||fix(s,b)||!s.board[a])return null;
+ if(C.canStack(s,a,b)){const x=s.board[a],y=s.board[b],m=Math.min(x.n,D.STACK-y.n);y.n+=m;x.n-=m;if(!x.n)s.board[a]=null;return {stack:m}}
+ if(C.canMerge(s,a,b)){const it={k:s.board[a].k,l:s.board[a].l+1};s.board[a]=null;s.board[b]=it;s.made++;top(s,it);bump(s,'merge');return {merge:it,isNew:see(s,it)}}
+ const t=s.board[b];s.board[b]=s.board[a];s.board[a]=t;return {swap:!!t}};
+C.dump=(s,i)=>{const it=s.board[i];if(!it)return 0;const v=C.dumpVal(it);s.board[i]=null;s.coin+=v;led(s,'dump',v);return v};
+C.dumpVal=it=>isMat(it)?Math.max(1,Math.floor(it.n*D.MAT[it.k][2]*.4)):Math.max(1,Math.round(D.COST[it.k]*Math.pow(2,it.l-1)*.5));
+// 顾客：先想好一身真能搭出来的衣服，再从里面抽要求，所以一定有解。级别从「低低中中高」的签筒里抽，抽完再洗，保证穿插着来
+C.reach=s=>Math.min(D.LMAX,1.5+.72*(C.lv(s)-1)); // 口碑这一级，客人最高会要到几级
+const draw=s=>{if(!s.bag||!s.bag.length)s.bag=shuf([0,0,1,1,2]);return s.bag.pop()};
+const level=(s,z,min=1)=>{const m=C.reach(s),[a,b]=[[1,Math.max(1,m*.4)],[m*.4,m*.75],[m*.75,m+.4]][z];return Math.max(min,Math.min(D.LMAX,Math.round(a+rnd()*(b-a))))};
+const cat=s=>{const used=s.cust.filter(Boolean).map(c=>c.cat);return pick(D.CATS.filter(c=>!used.includes(c)))};
+const byK=(a,b)=>KS.indexOf(a.k||a)-KS.indexOf(b.k||b);
+C.newCust=(s,i)=>{const n=s.cust.filter(c=>c&&c.items).length;if(!(n<Math.min(C.slots(s)-1,3)&&(i>0&&!s.cn||s.cn&&rnd()<.55)))return C.newBuyer(s,i);return s.cn>2&&rnd()<.42&&C.newBrand(s,i)||C.newCustom(s,i)};
+// 定制客：点名要货，级别要正好；头两单固定是条纹T恤和小鱼挎包。口碑 5 级起有人一次定两三件
+C.newCustom=(s,i)=>{const L=C.lv(s),ks=KS.filter(k=>C.open(s,k)),z=draw(s);
+ let items=[{k:pick(ks),l:level(s,z,2)}];if(s.cn===0)items=[{k:'T',l:2}];else if(s.cn===1)items=[{k:'B',l:2}];
+ else if(L>=5&&z<2&&rnd()<.4){const m=L>=7&&rnd()<.35?2:1;ks.filter(k=>k!==items[0].k).sort(()=>rnd()-.5).slice(0,m).forEach(k=>items.push({k,l:Math.max(2,Math.min(items[0].l,level(s,z,2)))}))}
+ items.sort(byK);s.cn++;const pay=Math.round(sum(items.map(C.val))*D.CUSTOM.rate);
+ return s.cust[i]={id:s.uid++,cat:cat(s),want:items.map(t=>t.k),items,tags:[],budget:pay,dep:Math.round(pay*D.CUSTOM.dep),acc:0,wear:{},say:pick(D.ASK),t:0}};
+// 指定品牌的客：只要正品，要的货一定正摆在品牌店里
+C.newBrand=(s,i)=>{for(const x in D.SHOPS)if(C.shopOpen(s,x)&&!s.shop[x])stock(s);const m=C.reach(s)+1,w=wanted(s),a=Object.keys(s.shop).flatMap(x=>s.shop[x].filter(g=>g.n&&g.l<=m&&!w.some(t=>C.eq(t,{...g,b:1}))));if(!a.length)return null;
+ const g=pick(a),t={k:g.k,l:g.l,b:1},pay=Math.round(C.val(t)*D.CUSTOM.brand);s.cn++;
+ return s.cust[i]={id:s.uid++,cat:cat(s),br:1,want:[t.k],items:[t],tags:[],budget:pay,dep:Math.round(pay*.5),acc:0,wear:{},say:pick(D.ASKB),t:0}};
+C.accept=(s,ci)=>{const c=s.cust[ci];if(!c||!c.items||c.acc)return 0;c.acc=1;s.coin+=c.dep;led(s,'made',c.dep);bump(s,'take');return c.dep};
+// 还没接单、没穿衣服的客人可以请走，不扣口碑
+C.refuse=(s,ci,now)=>{const c=s.cust[ci];if(!c||c.acc||Object.keys(c.wear).length)return false;s.cust[ci]=null;s.next[ci]=now+2500;return true};
+// 定制还差多少：货架、仓库、正在缝的同类低级货都折成 1 级来算
+C.lack=(s,it)=>{let n=Math.pow(2,it.l-1);const f=(b,c=1)=>{if(b&&!b.b&&b.k===it.k&&b.l<=it.l)n-=c*Math.pow(2,b.l-1)};for(let i=0;i<C.cells(s);i++)f(s.board[i]);s.inbox.forEach(b=>f(b));s.sew.q.forEach(b=>f(b));for(const x in s.wh.m)f(C.unkey(x),s.wh.m[x]);return Math.max(0,n)};
+// 已接的单子正等着的成品，员工不许动
+C.keep=s=>{const r=new Set();for(const c of s.cust)if(c&&c.acc)for(const t of c.items)if(!c.wear[t.k]){const i=s.board.findIndex((b,j)=>!r.has(j)&&C.eq(b,t));if(i>=0)r.add(i)}return r};
+// 买成衣的客：有的只说感觉，有的讲究级别，有的只想省钱，有的要一整身
+C.newBuyer=(s,i)=>{const L=C.lv(s),ks=KS.filter(k=>C.open(s,k)),z=draw(s),x=rnd();let n=1;
+ if(ks.length>1&&rnd()<Math.min(.7,.2+L*.07))n=2;if(ks.length>2&&rnd()<Math.min(.4,(L-3)*.08))n=3;if(ks.length>3&&L>=6&&rnd()<.12)n=4;
+ let min=0,max=0;if(L>=2&&s.made){if(z===0&&x<.5)max=1;else if(z>0&&x<.4)min=1}if(z===2&&min)n=Math.min(n,2);
+ const want=ks.map(k=>[rnd(),k]).sort((a,b)=>a[0]-b[0]).slice(0,n).map(x=>x[1]).sort(byK),tar=want.map(k=>({k,l:s.made?level(s,z):1}));
+ if(min){min=Math.min(...tar.map(t=>t.l));if(min<2)min=0}if(max)max=Math.max(...tar.map(t=>t.l));
+ const tags=[];for(const t of tar){const o=C.tags(t).filter(x=>!tags.includes(x));if(o.length&&tags.length<((min||max)?rnd()<.5?1:0:3))tags.push(pick(o))}
+ if(!tags.length&&!min&&!max)tags.push(pick(C.tags(tar[0])));
+ const b=sum(tar.map(C.val))*(1.05+rnd()*.25)*(min?1.2:1)*(1+(s.decor>=4?.1:0)+(s.decor>=6?.1:0));
+ let say=min||max?pick(min?D.SAYMIN:D.SAYMAX).replace('#',min||max):pick(D.SAY[tags[0]]);const more=min||max?tags:tags.slice(1);if(more.length)say+=pick(D.AND)+more.map(t=>D.TAGS[t]).join('、')+'。';
+ return s.cust[i]=Object.assign({id:s.uid++,cat:cat(s),want,tags,budget:Math.round(b),wear:{},say,t:0},min?{min}:{},max?{max}:{})};
+C.look=(s,c)=>{if(c.items){const all=c.want.every(k=>c.wear[k]);return {hit:[],lv:0,val:c.budget,all,mood:all?'full':'ok',pay:c.budget-(c.acc?c.dep:0)}}
+ const w=Object.values(c.wear),hit=c.tags.filter(t=>w.some(x=>C.tags(x).includes(t))),val=w.reduce((a,x)=>a+C.val(x),0),all=c.want.every(k=>c.wear[k]);
+ const lv=w.length>0&&w.every(x=>lvOk(c,x)),mood=hit.length===c.tags.length&&all&&lv?'full':hit.length||lv&&!c.tags.length?'ok':'bad',m={full:1.25+(s.decor>=2?.1:0),ok:1,bad:.75}[mood];
+ return {hit,lv,val,all,mood,base:Math.min(val,c.budget),pay:Math.round(Math.min(val,c.budget)*m),over:val>c.budget}};
+// 崩飞的扣子跟着这件上衣走：c.pop={v 值多少,got 接到没}。上衣拿下来或换掉，接到的钱要退；退不够的，这位客人不再崩扣子（kept）
+C.grab=(s,p)=>{if(!p||p.got||p.off)return 0;p.got=1;C.tip(s,p.v);return p.v};
+const unpop=(s,c)=>{const p=c.pop;if(!p)return 0;const n=p.got?Math.min(p.v,s.coin):0;C.tip(s,-n);if(p.got&&n<p.v)c.kept=1;p.off=1;delete c.pop;return n};
+C.dress=(s,ci,p)=>{const c=s.cust[ci],it=s.board[p];if(!c||!it)return {err:'none'};if(!c.want.includes(it.k))return {err:'want'};
+ if(c.items&&!c.items.some(t=>C.eq(t,it)))return {err:'exact'};const dep=C.accept(s,ci);
+ s.board[p]=c.wear[it.k]||null;c.wear[it.k]=it;const back=it.k==='T'?unpop(s,c):0;if(it.k==='T'&&s.made>0&&!c.kept&&rnd()<.3)c.pop={v:Math.max(2,Math.round(C.val(it)*.18)),got:0};return {it,pop:it.k==='T'&&c.pop||null,back,dep}};
+C.undress=(s,ci,k)=>{const c=s.cust[ci];if(!c||!c.wear[k])return false;const i=C.vac(s);if(i<0)return false;s.board[i]=c.wear[k];delete c.wear[k];return {back:k==='T'?unpop(s,c):0}};
+const finish=(s,ci,now,pay,mood,c)=>{const a=C.lv(s);s.coin+=pay;led(s,c&&c.items?'made':'sale',pay);led(s,mood==='full'?'full':'part',1);s.rep+=mood==='full'?2:mood==='ok'?1:0;if(!c||!c.items)bump(s,'deal');if(mood==='full')bump(s,'happy');
+ s.cust[ci]=null;s.next[ci]=now+C.sign(s)[3];const b=C.lv(s);return {pay,mood,up:b>a?b:0}};
+// 已接的单子不做了：定金全退，穿上的衣服回货架，客人走。位子空出来，下一位照样算在今天的人数里
+C.quit=(s,ci,now)=>{const c=s.cust[ci];if(!c||!c.acc)return {err:'none'};if(s.coin<c.dep)return {err:'poor'};const w=Object.values(c.wear);if(C.free(s)<w.length)return {err:'full'};
+ w.forEach(it=>s.board[C.vac(s)]=it);s.coin-=c.dep;led(s,'back',c.dep);const back=unpop(s,c);s.cust[ci]=null;s.next[ci]=now+2500;return {dep:c.dep,back}};
+C.deal=(s,ci,now)=>{const c=s.cust[ci];if(!c||!Object.keys(c.wear).length)return null;const r=C.look(s,c);if(c.items&&!r.all)return null;if(c.items)bump(s,c.br?'br':'made');return Object.assign(finish(s,ci,now,r.pay,r.mood,c),{custom:!!c.items})};
+C.decorate=s=>{const d=D.DECOR[s.decor];if(!d||!C.can(s,d[1]))return false;s.coin-=d[1];led(s,'inv',d[1]);s.decor++;return true};
+C.hire=(s,k,now)=>{const p=s.staff[k],d=D.STAFF[k],c=p.lv?d.up:d.cost;if(p.lv>1||!C.can(s,c))return false;s.coin-=c;led(s,'inv',c);p.lv++;p.t=now;return true};
+C.wake=(s,now)=>{const m=s.staff.mei;if(!m.nap)return false;m.nap=0;m.work=0;m.t=now;return true};
+C.canOwn=(s,k)=>!s.fac[k]&&C.hearts(s,k)>=3&&C.can(s,D.SUP[k].buy);
+C.own=(s,k,now)=>{if(!C.canOwn(s,k))return false;s.coin-=D.SUP[k].buy;led(s,'inv',D.SUP[k].buy);s.fac[k]={lv:1,n:20,t:now,sell:0,sold:0};return true};
+C.facUp=(s,k)=>{const f=s.fac[k],n=f&&D.FAC[f.lv+1];if(!n||!C.can(s,n.cost))return false;s.coin-=n.cost;led(s,'inv',n.cost);f.lv++;return true};
+C.facPay=k=>D.MAT[k][2]/2; // 批发一份材料赚多少
+// 挑货：先满足要求，再尽量不超预算；只动 max 级以下。no=1 时不碰正品（奶油用）
+C.pickFor=(s,c,max,no)=>{const out={},left=c.tags.slice();let bud=c.budget;const used=C.keep(s);
+ for(const k of c.want){let best=-1,bs=-1e9;for(let i=0;i<C.cells(s);i++){const it=s.board[i];if(!it||it.k!==k||it.l>max||no&&it.b||!lvOk(c,it)||used.has(i))continue;
+  const v=C.val(it),hit=C.tags(it).filter(t=>left.includes(t)).length,sc=hit*1e6-Math.abs(bud/c.want.length-v)*(v>bud?3:1);if(sc>bs){bs=sc;best=i}}
+  if(best>=0){out[k]=best;used.add(best);const it=s.board[best];bud-=C.val(it);C.tags(it).forEach(t=>{const j=left.indexOf(t);if(j>=0)left.splice(j,1)})}}
+ return {out,left}};
+// 每次 tick 推进时间，返回发生的事给界面放动画。hold=界面正在用的顾客，员工别抢
+C.tick=(s,now,hold)=>{const ev=[];
+ if(s.truck&&now>=s.truck.end){const t=s.truck;s.truck=null;for(const k in t.mat)for(let n=t.mat[k];n>0;n-=D.STACK)s.inbox.push({k,n:Math.min(n,D.STACK)});t.items.forEach(it=>s.inbox.push(it));ev.push({e:'truck',n:t.box})}
+ const w=s.sew;while(w.q.length&&now>=w.end&&s.inbox.length<6){const it=w.q.shift(),i=s.inbox.length?-1:near(s);if(i<0)s.inbox.push(it);else{s.board[i]=it;see(s,it)}top(s,it);bump(s,'sew');ev.push({e:'sew',it,i});w.end=w.q.length?Math.max(w.end,now-3e4)+C.sewTime(s,w.q[0].l):0}
+ if(s.inbox.length){const n=C.unpack(s);if(n)ev.push({e:'unpack',n})}
+ for(let i=0;i<C.slots(s);i++){const c=s.cust[i];if(!c&&!s.shut&&now>=s.next[i]&&s.tin<s.quo){C.newCust(s,i).t=now;s.tin++;ev.push({e:'cust',i});if(s.tin===s.quo)ev.push({e:'last'})}}
+ // 客人都来过了、店里只剩等定制的，就打烊；定制单留到明天
+ if(!s.shut&&s.tin>=s.quo&&s.cust.every(c=>!c||c.acc&&!Object.keys(c.wear).length)){C.close(s);ev.push({e:'close'})}
+ for(const k of ['nai','mei'])if(s.staff[k].lv&&s.staff[k].on&&!s.shut)s.staff[k].w=1;
+ if(!s.hike&&C.lv(s)>=3&&!s.fac.C){s.hike=1;ev.push({e:'hike'})}
+ if(now-s.pt>75000){s.pt=now;for(const k of MS){const r=rnd();s.sup[k].f=r<.3?.8:r<.7?1:r<.9?1.2:1.4}if(++s.pc%2===0)stock(s);ev.push({e:'price'})}
+ for(const i in D.SHOPS)if(!s.shop[i]&&C.shopOpen(s,i))stock(s);
+ for(const k in s.fac){const f=s.fac[k],d=D.FAC[f.lv];let n=Math.floor((now-f.t)/(d.t*1000));if(n<1)continue;f.t+=n*d.t*1000;
+  if(f.sell){const m=Math.min(n,D.DAY.whole-(f.sold||0)),c=m*C.facPay(k);n-=m;if(m>0){f.sold=(f.sold||0)+m;s.coin+=c;led(s,'whole',c);ev.push({e:'whole',k,c,n:m})}}f.n=Math.min(d.max,Math.max(f.n,0)+(f.sell?0:n))}
+ const a=s.staff.nai;if(a.lv&&a.on&&now-a.t>(a.lv>1?9000:18000)){a.t=now;
+  for(let i=0;i<C.slots(s);i++){const c=s.cust[i];if(!c||c.items||i===hold||now-c.t<7000||Object.keys(c.wear).length)continue;const {out,left}=C.pickFor(s,c,a.lv>1?5:3,1);
+   if(Object.keys(out).length<c.want.length||c.tags.length&&left.length===c.tags.length)continue;
+   for(const k in out){c.wear[k]=s.board[out[k]];s.board[out[k]]=null}
+   const r=C.look(s,c),wear=c.wear,cat=c.cat,x=finish(s,i,now,Math.round(Math.min(r.val,c.budget)*(a.lv>1?1:.9)),r.mood);ev.push({e:'nai',i,wear,cat,...x});break}}
+ const m=s.staff.mei;if(m.nap&&now>m.nap)C.wake(s,now);
+ if(m.lv&&m.on&&!m.nap&&now-m.t>4500){m.t=now;let ok=0;const kp=C.keep(s),top=m.lv>1?2:1;
+  for(let l=1;l<=top&&!ok;l++)for(let i=0;i<C.cells(s)&&!ok;i++)if(s.board[i]&&s.board[i].l===l&&i!==s.held&&!kp.has(i))for(let j=i+1;j<C.cells(s);j++)if(j!==s.held&&!kp.has(j)&&C.canMerge(s,i,j)){const r=C.move(s,j,i);ev.push({e:'mei',to:i,from:j,...r});ok=1;break}
+  if(ok&&++m.work>=(m.lv>1?20:9)){m.nap=now+45000;ev.push({e:'nap'})}}
+ s.last=now;return ev};
+// 离开期间：只有工厂在动，最多算 4 小时
+C.away=(s,now)=>{const gap=Math.min(now-s.last,4*36e5);let c=0;const lost=now-s.last-gap;
+ for(const k in s.fac){const f=s.fac[k],d=D.FAC[f.lv];if(lost>0)f.t+=lost;if(f.sell){const n=Math.max(0,Math.floor((now-f.t)/(d.t*1000))),m=Math.min(n,D.DAY.whole-(f.sold||0));f.sold=(f.sold||0)+m;c+=m*C.facPay(k);f.t+=n*d.t*1000}}
+ s.coin+=c;led(s,'whole',c);if(s.staff.mei.nap)C.wake(s,now);s.staff.nai.t=s.staff.mei.t=now;s.last=now;s.pt=now;return c};
+g.CC=C;if(typeof module!=='undefined')module.exports=C;
+})(typeof window!=='undefined'?window:globalThis);
